@@ -759,17 +759,19 @@ export function ProfileVirtualMappings({
                   type="button"
                   className="secondary compact"
                   disabled={
-                    busy ||
-                    routingBusy ||
-                    migrating ||
-                    learning !== null ||
-                    testing ||
-                    savingMapping
+                    !testing &&
+                    (busy ||
+                      routingBusy ||
+                      migrating ||
+                      learning !== null ||
+                      savingMapping)
                   }
-                  onClick={() => void testControl()}
+                  onClick={() =>
+                    void (testing ? cancelLearning() : testControl())
+                  }
                 >
-                  {testing ? <Radio className="spin" /> : <Crosshair />}
-                  {testing ? "Press a control…" : "Test a control"}
+                  {testing ? <Square /> : <Crosshair />}
+                  {testing ? "Cancel test" : "Test a control"}
                 </button>
                 <ActionMenu
                   label="Mapping tools"
@@ -953,7 +955,8 @@ export function ProfileVirtualMappings({
                         className="secondary"
                         onClick={() => void cancelLearning()}
                       >
-                        <Square /> Cancel control capture
+                        <Square />
+                        {testing ? "Cancel test" : "Cancel control capture"}
                       </button>
                     ) : presentation === "card" ? (
                       <button
