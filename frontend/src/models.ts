@@ -295,6 +295,10 @@ export type VirtualRoutingStatus = {
     virtualAxis: string;
   }[];
 };
+export type TemporaryRoutingPauseLease = {
+  leaseId: string;
+  status: VirtualRoutingStatus;
+};
 export type LmuCarContextStatus = {
   connected: boolean;
   gameVersion: number | null;

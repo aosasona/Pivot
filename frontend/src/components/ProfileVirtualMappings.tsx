@@ -13,9 +13,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Profile,
+  TemporaryRoutingPauseLease,
   VirtualAction,
   VirtualButtonCapture,
   VirtualControlInspection,
@@ -89,6 +90,7 @@ export function ProfileVirtualMappings({
     null,
   );
   const [routingBusy, setRoutingBusy] = useState(false);
+  const routingPauseCount = useRef(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "assigned" | "unassigned">(
     "all",
@@ -155,20 +157,29 @@ export function ProfileVirtualMappings({
   });
 
   const withRoutingPaused = async <T,>(operation: () => Promise<T>) => {
+    routingPauseCount.current += 1;
     setRoutingBusy(true);
     setError(null);
+    let lease: TemporaryRoutingPauseLease | null = null;
     try {
-      setRouting(
-        await invoke<VirtualRoutingStatus>("begin_temporary_routing_pause"),
+      lease = await invoke<TemporaryRoutingPauseLease>(
+        "begin_temporary_routing_pause",
       );
+      setRouting(lease.status);
       return await operation();
     } finally {
       try {
-        setRouting(
-          await invoke<VirtualRoutingStatus>("finish_temporary_routing_pause"),
-        );
+        if (lease) {
+          setRouting(
+            await invoke<VirtualRoutingStatus>(
+              "finish_temporary_routing_pause",
+              { leaseId: lease.leaseId },
+            ),
+          );
+        }
       } finally {
-        setRoutingBusy(false);
+        routingPauseCount.current = Math.max(0, routingPauseCount.current - 1);
+        setRoutingBusy(routingPauseCount.current > 0);
       }
     }
   };

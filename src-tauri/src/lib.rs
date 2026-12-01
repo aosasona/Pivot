@@ -19,7 +19,7 @@ use lmukit_virtual::{
     SetupButtonAllocator, VirtualAxis, VirtualLayout,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
@@ -65,27 +65,22 @@ struct VirtualRoutingState {
 }
 
 struct TemporaryRoutingPause {
-    profile_id: Uuid,
+    profile_id: Option<Uuid>,
     selection_reason: String,
-    holders: u32,
+    leases: BTreeSet<Uuid>,
 }
 
 impl TemporaryRoutingPause {
-    fn acquire(&mut self) -> Result<(), String> {
-        self.holders = self
-            .holders
-            .checked_add(1)
-            .ok_or_else(|| "Too many input edit operations are active.".to_owned())?;
-        Ok(())
+    fn acquire(&mut self) -> Uuid {
+        let lease_id = Uuid::new_v4();
+        self.leases.insert(lease_id);
+        lease_id
     }
 
-    fn release(&mut self) -> bool {
-        if self.holders > 1 {
-            self.holders -= 1;
-            false
-        } else {
-            true
-        }
+    fn release(&mut self, lease_id: Uuid) -> Option<bool> {
+        self.leases
+            .remove(&lease_id)
+            .then_some(self.leases.is_empty())
     }
 }
 
@@ -236,6 +231,13 @@ struct VirtualRoutingStatus {
     clutch_primary_input_percent: Option<f64>,
     clutch_bite_input_percent: Option<f64>,
     analog_axis_outputs: Vec<AnalogAxisOutputSummary>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TemporaryRoutingPauseLease {
+    lease_id: Uuid,
+    status: VirtualRoutingStatus,
 }
 
 #[derive(Clone, Serialize)]
@@ -3581,41 +3583,42 @@ fn stop_virtual_routing(
 fn begin_temporary_routing_pause(
     state: State<'_, VirtualRoutingState>,
     auto_state: State<'_, AutoProfileState>,
-) -> Result<VirtualRoutingStatus, String> {
+) -> Result<TemporaryRoutingPauseLease, String> {
     let _operation = state.operation.lock().map_err(|error| error.to_string())?;
-    let joined_existing_pause = {
+    let existing_lease = {
         let mut current = state
             .temporary_pause
             .lock()
             .map_err(|error| error.to_string())?;
-        if let Some(pause) = current.as_mut() {
-            pause.acquire()?;
-            true
-        } else {
-            false
-        }
+        current.as_mut().map(TemporaryRoutingPause::acquire)
     };
-    if joined_existing_pause {
-        return state
+    if let Some(lease_id) = existing_lease {
+        let status = state
             .status
             .lock()
             .map(|status| status.clone())
-            .map_err(|error| error.to_string());
+            .map_err(|error| error.to_string())?;
+        return Ok(TemporaryRoutingPauseLease { lease_id, status });
     }
     let current = state
         .status
         .lock()
         .map(|status| status.clone())
         .map_err(|error| error.to_string())?;
-    let Some(profile_id) = current.profile_id.filter(|_| current.active) else {
-        return Ok(current);
+    let profile_id = if current.active {
+        Some(current.profile_id.ok_or_else(|| {
+            "Live remapping has no active profile and cannot be paused safely.".to_owned()
+        })?)
+    } else {
+        None
     };
+    let lease_id = Uuid::new_v4();
     *state
         .temporary_pause
         .lock()
         .map_err(|error| error.to_string())? = Some(TemporaryRoutingPause {
         profile_id,
-        holders: 1,
+        leases: BTreeSet::from([lease_id]),
         selection_reason: current
             .selection_reason
             .unwrap_or_else(|| "Restored after editing inputs".to_owned()),
@@ -3623,23 +3626,27 @@ fn begin_temporary_routing_pause(
     if let Ok(mut runtime) = auto_state.0.lock() {
         runtime.temporarily_paused = true;
     }
-    if let Err(error) = stop_virtual_routing_inner(&state) {
-        cancel_temporary_routing_pause(&state, &auto_state);
-        return Err(error);
+    if let Some(profile_id) = profile_id {
+        if let Err(error) = stop_virtual_routing_inner(&state) {
+            cancel_temporary_routing_pause(&state, &auto_state);
+            return Err(error);
+        }
+        diagnostics::info(
+            "routing.edit.paused",
+            format!("Temporarily paused profile {profile_id} while editing inputs"),
+        );
     }
-    diagnostics::info(
-        "routing.edit.paused",
-        format!("Temporarily paused profile {profile_id} while editing inputs"),
-    );
-    state
+    let status = state
         .status
         .lock()
         .map(|status| status.clone())
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(TemporaryRoutingPauseLease { lease_id, status })
 }
 
 #[tauri::command]
 fn finish_temporary_routing_pause(
+    lease_id: Uuid,
     app_state: State<'_, AppState>,
     state: State<'_, VirtualRoutingState>,
     auto_state: State<'_, AutoProfileState>,
@@ -3651,13 +3658,11 @@ fn finish_temporary_routing_pause(
             .lock()
             .map_err(|error| error.to_string())?;
         match current.as_mut() {
-            Some(pause) => {
-                if pause.release() {
-                    (current.take(), false)
-                } else {
-                    (None, true)
-                }
-            }
+            Some(pause) => match pause.release(lease_id) {
+                Some(true) => (current.take(), false),
+                Some(false) => (None, true),
+                None => (None, false),
+            },
             None => (None, false),
         }
     };
@@ -3675,16 +3680,23 @@ fn finish_temporary_routing_pause(
             .map(|status| status.clone())
             .map_err(|error| error.to_string());
     };
-    let result =
-        start_virtual_routing_locked(pause.profile_id, pause.selection_reason, &app_state, &state);
     if let Ok(mut runtime) = auto_state.0.lock() {
         runtime.temporarily_paused = false;
     }
+    let Some(profile_id) = pause.profile_id else {
+        return state
+            .status
+            .lock()
+            .map(|status| status.clone())
+            .map_err(|error| error.to_string());
+    };
+    let result =
+        start_virtual_routing_locked(profile_id, pause.selection_reason, &app_state, &state);
     match result {
         Ok(status) => {
             diagnostics::info(
                 "routing.edit.resumed",
-                format!("Restored profile {} after editing inputs", pause.profile_id),
+                format!("Restored profile {profile_id} after editing inputs"),
             );
             Ok(status)
         }
@@ -5774,13 +5786,21 @@ fn tray_menu_presentation(app: &tauri::AppHandle) -> TrayMenuPresentation {
         .0
         .lock()
         .is_ok_and(|runtime| runtime.paused || runtime.manual_override_context.is_some());
-    let can_resume_auto =
-        routing.active && input_mode == InputMode::Virtual && auto_enabled && auto_override_active;
+    let temporarily_paused = app
+        .state::<VirtualRoutingState>()
+        .temporary_pause
+        .lock()
+        .is_ok_and(|pause| pause.is_some());
+    let can_resume_auto = !temporarily_paused
+        && routing.active
+        && input_mode == InputMode::Virtual
+        && auto_enabled
+        && auto_override_active;
     build_tray_menu_presentation(
         &workspace,
         input_mode,
-        can_start,
-        can_switch,
+        can_start && !temporarily_paused,
+        can_switch && !temporarily_paused,
         can_resume_auto,
         &routing,
     )
@@ -7063,14 +7083,15 @@ mod tests {
 
     #[test]
     fn explicit_routing_stops_cancel_a_pending_temporary_resume() {
+        let lease_id = Uuid::new_v4();
         let routing = VirtualRoutingState {
             operation: Mutex::new(()),
             session: Mutex::new(None),
             status: Arc::new(Mutex::new(VirtualRoutingStatus::default())),
             temporary_pause: Mutex::new(Some(TemporaryRoutingPause {
-                profile_id: Uuid::nil(),
+                profile_id: Some(Uuid::nil()),
                 selection_reason: "Test profile".to_owned(),
-                holders: 1,
+                leases: BTreeSet::from([lease_id]),
             })),
         };
         let runtime = AutoProfileRuntime {
@@ -7087,17 +7108,32 @@ mod tests {
 
     #[test]
     fn overlapping_input_edits_resume_only_after_the_last_holder_finishes() {
+        let first_lease = Uuid::new_v4();
         let mut pause = TemporaryRoutingPause {
-            profile_id: Uuid::nil(),
+            profile_id: Some(Uuid::nil()),
             selection_reason: "Test profile".to_owned(),
-            holders: 1,
+            leases: BTreeSet::from([first_lease]),
         };
 
-        pause.acquire().unwrap();
+        let second_lease = pause.acquire();
 
-        assert!(!pause.release());
-        assert_eq!(pause.holders, 1);
-        assert!(pause.release());
+        assert_eq!(pause.release(first_lease), Some(false));
+        assert_eq!(pause.leases, BTreeSet::from([second_lease]));
+        assert_eq!(pause.release(second_lease), Some(true));
+    }
+
+    #[test]
+    fn stale_input_edit_lease_cannot_release_a_new_pause() {
+        let stale_lease = Uuid::new_v4();
+        let active_lease = Uuid::new_v4();
+        let mut pause = TemporaryRoutingPause {
+            profile_id: Some(Uuid::nil()),
+            selection_reason: "Test profile".to_owned(),
+            leases: BTreeSet::from([active_lease]),
+        };
+
+        assert_eq!(pause.release(stale_lease), None);
+        assert_eq!(pause.leases, BTreeSet::from([active_lease]));
     }
 
     #[test]
