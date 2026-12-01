@@ -786,7 +786,9 @@ export function ProfileVirtualMappings({
                             ? inspection.matches
                                 .map(
                                   (match) =>
-                                    `${match.logicalAction} · vJoy B${match.virtualButton}`,
+                                    match.systemAction
+                                      ? `${match.logicalAction} · System action`
+                                      : `${match.logicalAction} · vJoy B${match.virtualButton}`,
                                 )
                                 .join(" · ")
                             : "Not mapped in this profile"}

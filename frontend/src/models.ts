@@ -222,7 +222,11 @@ export type PhysicalControlCapture = Omit<
 >;
 export type VirtualControlInspection = {
   control: string;
-  matches: { logicalAction: string; virtualButton: number }[];
+  matches: {
+    logicalAction: string;
+    virtualButton: number | null;
+    systemAction: boolean;
+  }[];
 };
 export type VirtualMappingImport = {
   mappings: VirtualProfileMapping[];

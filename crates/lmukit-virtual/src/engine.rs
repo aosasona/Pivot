@@ -334,6 +334,25 @@ impl ProfileMapping {
             .collect()
     }
 
+    fn active_modifier_count(
+        &self,
+        source: &PhysicalButton,
+        pressed: &BTreeSet<PhysicalButton>,
+    ) -> Option<usize> {
+        self.actions
+            .keys()
+            .filter(|input| {
+                &input.trigger == source
+                    && pressed.contains(&input.trigger)
+                    && input
+                        .modifiers
+                        .iter()
+                        .all(|modifier| pressed.contains(modifier))
+            })
+            .map(|input| input.modifiers.len())
+            .max()
+    }
+
     fn encoder_action_for(
         &self,
         source: &PhysicalButton,
@@ -390,6 +409,7 @@ pub struct MappingEngine<B: VirtualInputBackend> {
     layout: VirtualLayout,
     profile: ProfileMapping,
     pressed_sources: BTreeSet<PhysicalButton>,
+    competing_modifier_counts: BTreeMap<PhysicalButton, usize>,
     active_bindings: BTreeMap<BindingInput, BTreeSet<u32>>,
     output_owners: BTreeMap<u32, BTreeSet<BindingInput>>,
     regular_output_pressed_at: BTreeMap<u32, Instant>,
@@ -399,6 +419,12 @@ pub struct MappingEngine<B: VirtualInputBackend> {
     active_encoder_pulse: Option<(u32, Instant)>,
     next_encoder_pulse_at: Option<Instant>,
     connected: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ButtonResolution {
+    pub mapped: bool,
+    pub profile_modifier_count: Option<usize>,
 }
 
 impl<B: VirtualInputBackend> MappingEngine<B> {
@@ -421,6 +447,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
             layout,
             profile,
             pressed_sources: BTreeSet::new(),
+            competing_modifier_counts: BTreeMap::new(),
             active_bindings: BTreeMap::new(),
             output_owners: BTreeMap::new(),
             regular_output_pressed_at: BTreeMap::new(),
@@ -453,22 +480,58 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
 
     /// Returns true when the physical event belongs to the active profile.
     pub fn handle_button(&mut self, source: &PhysicalButton, pressed: bool) -> Result<bool> {
-        self.handle_button_at(source, pressed, Instant::now())
+        self.handle_button_at_with_competing(source, pressed, None, Instant::now())
+            .map(|resolution| resolution.mapped)
     }
 
+    /// Routes a button while accounting for an action handled outside vJoy.
+    ///
+    /// A competing action with more modifiers suppresses a less-specific vJoy
+    /// binding for the same trigger. Equal-specificity actions may run together.
+    pub fn handle_button_with_competing_modifier_count(
+        &mut self,
+        source: &PhysicalButton,
+        pressed: bool,
+        competing_modifier_count: Option<usize>,
+    ) -> Result<ButtonResolution> {
+        self.handle_button_at_with_competing(
+            source,
+            pressed,
+            competing_modifier_count,
+            Instant::now(),
+        )
+    }
+
+    #[cfg(test)]
     fn handle_button_at(
         &mut self,
         source: &PhysicalButton,
         pressed: bool,
         now: Instant,
-    ) -> Result<bool> {
+    ) -> Result<ButtonResolution> {
+        self.handle_button_at_with_competing(source, pressed, None, now)
+    }
+
+    fn handle_button_at_with_competing(
+        &mut self,
+        source: &PhysicalButton,
+        pressed: bool,
+        competing_modifier_count: Option<usize>,
+        now: Instant,
+    ) -> Result<ButtonResolution> {
         ensure!(self.connected, "mapping engine is disconnected");
         self.advance_encoder_pulses(now)?;
         self.advance_regular_releases(now)?;
         let mapped = self.profile.references(source);
         let changed = if pressed {
+            if let Some(count) = competing_modifier_count {
+                self.competing_modifier_counts.insert(source.clone(), count);
+            } else {
+                self.competing_modifier_counts.remove(source);
+            }
             self.pressed_sources.insert(source.clone())
         } else {
+            self.competing_modifier_counts.remove(source);
             self.pressed_sources.remove(source)
         };
         if changed && pressed {
@@ -489,7 +552,15 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         if changed {
             self.reconcile(now)?;
         }
-        Ok(mapped)
+        Ok(ButtonResolution {
+            mapped,
+            profile_modifier_count: pressed
+                .then(|| {
+                    self.profile
+                        .active_modifier_count(source, &self.pressed_sources)
+                })
+                .flatten(),
+        })
     }
 
     /// Advances queued encoder outputs even when no physical input changes.
@@ -508,6 +579,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         profile.validate_layout(&self.layout)?;
         self.backend.release_all()?;
         self.pressed_sources.clear();
+        self.competing_modifier_counts.clear();
         self.active_bindings.clear();
         self.output_owners.clear();
         self.regular_output_pressed_at.clear();
@@ -522,6 +594,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         ensure!(self.connected, "mapping engine is disconnected");
         self.backend.disconnect()?;
         self.pressed_sources.clear();
+        self.competing_modifier_counts.clear();
         self.active_bindings.clear();
         self.output_owners.clear();
         self.regular_output_pressed_at.clear();
@@ -552,6 +625,11 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
             .profile
             .active_bindings(&self.pressed_sources)
             .into_iter()
+            .filter(|(input, _)| {
+                self.competing_modifier_counts
+                    .get(&input.trigger)
+                    .is_none_or(|count| input.modifiers.len() >= *count)
+            })
             .map(|(input, actions)| {
                 let buttons = actions
                     .into_iter()
@@ -774,6 +852,52 @@ mod tests {
             engine.backend().events(),
             [(1, true), (2, true), (1, false), (2, false)]
         );
+    }
+
+    #[test]
+    fn a_more_specific_external_action_suppresses_the_base_virtual_binding() {
+        let trigger = button("gt-neo", 5);
+        let mut engine = MappingEngine::connect(
+            MockVirtualBackend::new(8),
+            layout(),
+            profile(&[("gt-neo", 5, "pit_limiter")]),
+        )
+        .unwrap();
+        let now = Instant::now();
+
+        let resolution = engine
+            .handle_button_at_with_competing(&trigger, true, Some(1), now)
+            .unwrap();
+        engine
+            .handle_button_at_with_competing(&trigger, false, None, now)
+            .unwrap();
+
+        assert_eq!(resolution.profile_modifier_count, Some(0));
+        assert!(engine.backend().events().is_empty());
+    }
+
+    #[test]
+    fn an_external_action_can_share_an_equally_specific_virtual_chord() {
+        let modifier = button("gt-neo", 4);
+        let trigger = button("gt-neo", 5);
+        let mapping = ProfileMapping::from_bindings([ProfileBinding::new(
+            trigger.clone(),
+            [modifier.clone()],
+            action("pit_limiter"),
+        )
+        .unwrap()])
+        .unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&modifier, true, now).unwrap();
+        let resolution = engine
+            .handle_button_at_with_competing(&trigger, true, Some(1), now)
+            .unwrap();
+
+        assert_eq!(resolution.profile_modifier_count, Some(1));
+        assert_eq!(engine.backend().events(), [(1, true)]);
     }
 
     #[test]

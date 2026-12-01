@@ -574,7 +574,8 @@ struct VirtualControlInspection {
 #[serde(rename_all = "camelCase")]
 struct VirtualControlInspectionMatch {
     logical_action: String,
-    virtual_button: u32,
+    virtual_button: Option<u32>,
+    system_action: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -2476,7 +2477,7 @@ async fn inspect_virtual_profile_button(
         .collect::<Vec<_>>();
     let store = state.0.lock().map_err(|error| error.to_string())?;
     let profile = find_profile(&store, profile_id)?;
-    let matched = profile
+    let virtual_matches = profile
         .virtual_mapping
         .as_ref()
         .map_or_else(Vec::new, |mapping| {
@@ -2487,8 +2488,39 @@ async fn inspect_virtual_profile_button(
                 &held_modifiers,
             )
         });
-    let matches = matched
+    let held = held_modifiers
+        .iter()
+        .cloned()
+        .chain(std::iter::once((
+            trigger.device_id.clone(),
+            trigger.button_id,
+        )))
+        .collect::<std::collections::BTreeSet<_>>();
+    let profile_system_actions = profile
+        .virtual_mapping
+        .as_ref()
+        .map(|mapping| mapping.system_actions.as_slice())
+        .unwrap_or_default();
+    let system_matches = resolve_system_actions(
+        profile_system_actions,
+        &store.settings.global_system_actions,
+        &trigger.device_id,
+        trigger.button_id,
+        &held,
+    );
+    let virtual_specificity = virtual_matches
+        .first()
+        .map(|mapping| mapping.modifiers.len());
+    let system_specificity = system_matches
+        .first()
+        .map(|binding| binding.modifiers.len());
+    let winning_specificity = virtual_specificity
         .into_iter()
+        .chain(system_specificity)
+        .max();
+    let mut matches = virtual_matches
+        .into_iter()
+        .filter(|mapping| Some(mapping.modifiers.len()) == winning_specificity)
         .filter_map(|mapping| {
             store
                 .virtual_layout_for_workspace(&profile.workspace_id)
@@ -2496,10 +2528,25 @@ async fn inspect_virtual_profile_button(
                 .find(|entry| entry.logical_action == mapping.logical_action)
                 .map(|layout| VirtualControlInspectionMatch {
                     logical_action: mapping.logical_action.clone(),
-                    virtual_button: layout.virtual_button,
+                    virtual_button: Some(layout.virtual_button),
+                    system_action: false,
                 })
         })
-        .collect();
+        .collect::<Vec<_>>();
+    matches.extend(
+        system_matches
+            .into_iter()
+            .filter(|binding| Some(binding.modifiers.len()) == winning_specificity)
+            .filter_map(|binding| {
+                system_action_label(&binding.action).map(|logical_action| {
+                    VirtualControlInspectionMatch {
+                        logical_action,
+                        virtual_button: None,
+                        system_action: true,
+                    }
+                })
+            }),
+    );
     Ok(VirtualControlInspection { control, matches })
 }
 
@@ -3756,14 +3803,44 @@ fn run_virtual_routing_worker(
                     system_source,
                     event.pressed,
                 );
-                if changed && event.pressed {
-                    for binding in resolve_system_actions(
+                let resolved_system_actions = if event.pressed {
+                    resolve_system_actions(
                         &profile_system_actions,
                         &global_system_actions,
                         &event.device_id,
                         event.button_id,
                         &held_system_buttons,
-                    ) {
+                    )
+                } else {
+                    Vec::new()
+                };
+                let system_modifier_count = resolved_system_actions
+                    .first()
+                    .map(|binding| binding.modifiers.len());
+                let source = PhysicalButton::new(event.device_id, event.button_id)
+                    .map_err(|error| error.to_string())?;
+                let button_resolution = if let Some(engine) = engine.as_mut() {
+                    Some(
+                        engine
+                            .handle_button_with_competing_modifier_count(
+                                &source,
+                                event.pressed,
+                                system_modifier_count,
+                            )
+                            .map_err(|error| error.to_string())?,
+                    )
+                } else {
+                    None
+                };
+                if changed
+                    && event.pressed
+                    && button_resolution
+                        .and_then(|resolution| resolution.profile_modifier_count)
+                        .is_none_or(|count| {
+                            system_modifier_count.is_some_and(|system| system >= count)
+                        })
+                {
+                    for binding in resolved_system_actions {
                         if let Err(error) = audio_service
                             .dispatch(binding.action.clone(), binding.play_feedback_sound)
                         {
@@ -3771,8 +3848,6 @@ fn run_virtual_routing_worker(
                         }
                     }
                 }
-                let source = PhysicalButton::new(event.device_id, event.button_id)
-                    .map_err(|error| error.to_string())?;
                 if let (Some(clutch), Some(engine), Some(axis)) =
                     (clutch.as_mut(), engine.as_mut(), clutch_axis)
                     && let Some(output) = clutch.handle_button(&source, event.pressed)
@@ -3787,13 +3862,7 @@ fn run_virtual_routing_worker(
                         current.clutch_bite_input_percent = bite.map(|value| value * 100.0);
                     }
                 }
-                let routed = if let Some(engine) = engine.as_mut() {
-                    engine
-                        .handle_button(&source, event.pressed)
-                        .map_err(|error| error.to_string())?
-                } else {
-                    false
-                };
+                let routed = button_resolution.is_some_and(|resolution| resolution.mapped);
                 if routed && let Ok(mut current) = status.lock() {
                     current.routed_event_count += 1;
                     current.last_event = Some(format!(
@@ -3928,10 +3997,43 @@ fn resolve_system_actions<'a>(
             .collect()
     }
     let profile_matches = matching(profile, device_id, physical_button, held);
-    if profile_matches.is_empty() {
-        matching(global, device_id, physical_button, held)
-    } else {
-        profile_matches
+    let global_matches = matching(global, device_id, physical_button, held);
+    let profile_specificity = profile_matches
+        .first()
+        .map(|binding| binding.modifiers.len());
+    let global_specificity = global_matches
+        .first()
+        .map(|binding| binding.modifiers.len());
+    match (profile_specificity, global_specificity) {
+        (Some(profile_count), Some(global_count)) if global_count > profile_count => global_matches,
+        (Some(_), _) => profile_matches,
+        (None, Some(_)) => global_matches,
+        (None, None) => Vec::new(),
+    }
+}
+
+fn system_action_label(action: &SystemAction) -> Option<String> {
+    match action {
+        SystemAction::Microphone { operation, .. } => Some(
+            match operation {
+                MicrophoneOperation::Toggle => "Toggle microphone mute",
+                MicrophoneOperation::Mute => "Mute microphone",
+                MicrophoneOperation::Unmute => "Unmute microphone",
+            }
+            .to_owned(),
+        ),
+        SystemAction::ApplicationVolume {
+            operation,
+            executable,
+            ..
+        } => Some(match operation {
+            ApplicationVolumeOperation::Increase => format!("Increase {executable} volume"),
+            ApplicationVolumeOperation::Decrease => format!("Decrease {executable} volume"),
+            ApplicationVolumeOperation::ToggleMute => format!("Toggle {executable} mute"),
+            ApplicationVolumeOperation::Mute => format!("Mute {executable}"),
+            ApplicationVolumeOperation::Unmute => format!("Unmute {executable}"),
+        }),
+        SystemAction::Unsupported { .. } => None,
     }
 }
 
@@ -6710,6 +6812,41 @@ mod tests {
         let resolved = resolve_system_actions(&profile_bindings, &[], "wheel", 12, &held);
 
         assert_eq!(resolved, vec![&modified]);
+    }
+
+    #[test]
+    fn a_more_specific_global_system_action_beats_a_profile_base_action() {
+        let profile = microphone_binding(12, vec![]);
+        let mut global = microphone_binding(12, vec![4]);
+        global.action = SystemAction::Microphone {
+            operation: MicrophoneOperation::Mute,
+            device: AudioDeviceTarget::Default {
+                role: AudioDeviceRole::Console,
+            },
+        };
+        let held = [("wheel".to_owned(), 4), ("wheel".to_owned(), 12)]
+            .into_iter()
+            .collect();
+
+        let profile_bindings = [profile];
+        let global_bindings = [global.clone()];
+        let resolved =
+            resolve_system_actions(&profile_bindings, &global_bindings, "wheel", 12, &held);
+
+        assert_eq!(resolved, vec![&global]);
+    }
+
+    #[test]
+    fn system_action_labels_are_suitable_for_control_inspection() {
+        assert_eq!(
+            system_action_label(&SystemAction::ApplicationVolume {
+                operation: ApplicationVolumeOperation::Increase,
+                executable: "RaceLabApps.exe".to_owned(),
+                step_percent: 5,
+            })
+            .as_deref(),
+            Some("Increase RaceLabApps.exe volume")
+        );
     }
 
     #[test]
