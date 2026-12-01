@@ -67,6 +67,26 @@ struct VirtualRoutingState {
 struct TemporaryRoutingPause {
     profile_id: Uuid,
     selection_reason: String,
+    holders: u32,
+}
+
+impl TemporaryRoutingPause {
+    fn acquire(&mut self) -> Result<(), String> {
+        self.holders = self
+            .holders
+            .checked_add(1)
+            .ok_or_else(|| "Too many input edit operations are active.".to_owned())?;
+        Ok(())
+    }
+
+    fn release(&mut self) -> bool {
+        if self.holders > 1 {
+            self.holders -= 1;
+            false
+        } else {
+            true
+        }
+    }
 }
 
 struct CarContextState {
@@ -3211,6 +3231,25 @@ fn start_virtual_routing_inner(
         .operation
         .lock()
         .map_err(|error| error.to_string())?;
+    start_virtual_routing_locked(profile_id, selection_reason, app_state, routing_state)
+}
+
+fn start_virtual_routing_locked(
+    profile_id: Uuid,
+    selection_reason: String,
+    app_state: &AppState,
+    routing_state: &VirtualRoutingState,
+) -> Result<VirtualRoutingStatus, String> {
+    if routing_state
+        .temporary_pause
+        .lock()
+        .map_err(|error| error.to_string())?
+        .is_some()
+    {
+        return Err(
+            "Wait for the current input edit to finish before starting remapping.".to_owned(),
+        );
+    }
     diagnostics::info(
         "routing.start.requested",
         format!("Profile {profile_id} · {selection_reason}"),
@@ -3342,16 +3381,14 @@ fn start_virtual_routing_inner(
             .iter()
             .map(runtime_analog_axis)
             .collect::<Result<Vec<_>, _>>()?;
-        if let Some(clutch_axis) = clutch_axis {
-            if analog_axes
+        if let Some(clutch_axis) = clutch_axis
+            && analog_axes
                 .iter()
                 .any(|mapping| mapping.output == clutch_axis)
-            {
-                return Err(
-                    "The clutch and another analog mapping cannot write the same vJoy axis."
-                        .to_owned(),
-                );
-            }
+        {
+            return Err(
+                "The clutch and another analog mapping cannot write the same vJoy axis.".to_owned(),
+            );
         }
         let has_virtual_outputs = !persisted_mapping.buttons.is_empty()
             || !persisted_mapping.encoder_groups.is_empty()
@@ -3546,12 +3583,19 @@ fn begin_temporary_routing_pause(
     auto_state: State<'_, AutoProfileState>,
 ) -> Result<VirtualRoutingStatus, String> {
     let _operation = state.operation.lock().map_err(|error| error.to_string())?;
-    if state
-        .temporary_pause
-        .lock()
-        .map_err(|error| error.to_string())?
-        .is_some()
-    {
+    let joined_existing_pause = {
+        let mut current = state
+            .temporary_pause
+            .lock()
+            .map_err(|error| error.to_string())?;
+        if let Some(pause) = current.as_mut() {
+            pause.acquire()?;
+            true
+        } else {
+            false
+        }
+    };
+    if joined_existing_pause {
         return state
             .status
             .lock()
@@ -3571,6 +3615,7 @@ fn begin_temporary_routing_pause(
         .lock()
         .map_err(|error| error.to_string())? = Some(TemporaryRoutingPause {
         profile_id,
+        holders: 1,
         selection_reason: current
             .selection_reason
             .unwrap_or_else(|| "Restored after editing inputs".to_owned()),
@@ -3599,11 +3644,30 @@ fn finish_temporary_routing_pause(
     state: State<'_, VirtualRoutingState>,
     auto_state: State<'_, AutoProfileState>,
 ) -> Result<VirtualRoutingStatus, String> {
-    let pause = state
-        .temporary_pause
-        .lock()
-        .map_err(|error| error.to_string())?
-        .take();
+    let _operation = state.operation.lock().map_err(|error| error.to_string())?;
+    let (pause, still_in_use) = {
+        let mut current = state
+            .temporary_pause
+            .lock()
+            .map_err(|error| error.to_string())?;
+        match current.as_mut() {
+            Some(pause) => {
+                if pause.release() {
+                    (current.take(), false)
+                } else {
+                    (None, true)
+                }
+            }
+            None => (None, false),
+        }
+    };
+    if still_in_use {
+        return state
+            .status
+            .lock()
+            .map(|status| status.clone())
+            .map_err(|error| error.to_string());
+    }
     let Some(pause) = pause else {
         return state
             .status
@@ -3612,7 +3676,7 @@ fn finish_temporary_routing_pause(
             .map_err(|error| error.to_string());
     };
     let result =
-        start_virtual_routing_inner(pause.profile_id, pause.selection_reason, &app_state, &state);
+        start_virtual_routing_locked(pause.profile_id, pause.selection_reason, &app_state, &state);
     if let Ok(mut runtime) = auto_state.0.lock() {
         runtime.temporarily_paused = false;
     }
@@ -7006,16 +7070,34 @@ mod tests {
             temporary_pause: Mutex::new(Some(TemporaryRoutingPause {
                 profile_id: Uuid::nil(),
                 selection_reason: "Test profile".to_owned(),
+                holders: 1,
             })),
         };
-        let mut runtime = AutoProfileRuntime::default();
-        runtime.temporarily_paused = true;
+        let runtime = AutoProfileRuntime {
+            temporarily_paused: true,
+            ..AutoProfileRuntime::default()
+        };
         let auto = AutoProfileState(Mutex::new(runtime));
 
         cancel_temporary_routing_pause(&routing, &auto);
 
         assert!(routing.temporary_pause.lock().unwrap().is_none());
         assert!(!auto.0.lock().unwrap().temporarily_paused);
+    }
+
+    #[test]
+    fn overlapping_input_edits_resume_only_after_the_last_holder_finishes() {
+        let mut pause = TemporaryRoutingPause {
+            profile_id: Uuid::nil(),
+            selection_reason: "Test profile".to_owned(),
+            holders: 1,
+        };
+
+        pause.acquire().unwrap();
+
+        assert!(!pause.release());
+        assert_eq!(pause.holders, 1);
+        assert!(pause.release());
     }
 
     #[test]
