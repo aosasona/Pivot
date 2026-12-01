@@ -1,11 +1,11 @@
 {
-  "version": "0.6.16",
-  "title": "Cleaner controls and better diagnostics",
-  "summary": "Keep the current Virtual Input workflow in reach while making startup failures and diagnostic logs much easier to find.",
+  "version": "0.6.17",
+  "title": "Safer live input editing",
+  "summary": "Edit and inspect live profile controls without manually restarting remapping, with consistent modifier-aware system actions.",
   "highlights": [
-    "Move the global Disable remapping control into the custom title bar so it remains available without crowding every page header.",
-    "Keep Legacy JSON switching and file tools accessible under advanced compatibility controls while focusing the main interface on live Virtual Input mappings.",
-    "Store readable Pivot-named logs under Documents/Pivot/Logs and migrate recognized LMUKit-era logs and diagnostic reports automatically.",
-    "Capture fatal Rust startup panics before settings load so otherwise silent launch failures leave a useful dated log."
+    "Temporarily pause and automatically restore the active profile while capturing, testing, saving, or removing profile inputs.",
+    "Keep explicit remapping stops, workspace changes, updates, and exits authoritative so an old edit can never restart routing.",
+    "Resolve system-action modifier combinations through the same precedence rules used by live virtual-button routing.",
+    "Show native system actions correctly when testing a physical control from the profile editor."
   ]
 }
