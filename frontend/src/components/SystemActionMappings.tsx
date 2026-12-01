@@ -39,11 +39,13 @@ function operationLabel(
 export function SystemActionMappings({
   profileId,
   disabled,
+  withRoutingPaused,
   onNotice,
   onCountChange,
 }: {
   profileId: string;
   disabled: boolean;
+  withRoutingPaused: <T>(operation: () => Promise<T>) => Promise<T>;
   onNotice: (message: string) => void;
   onCountChange?: (count: number) => void;
 }) {
@@ -128,8 +130,8 @@ export function SystemActionMappings({
       await invoke<PlaybackApplication[]>("playback_applications")
         .then(setApplications)
         .catch(() => undefined);
-      const result = await invoke<PhysicalControlCapture>(
-        "capture_system_action_control",
+      const result = await withRoutingPaused(() =>
+        invoke<PhysicalControlCapture>("capture_system_action_control"),
       );
       setCapture(result);
       onNotice(`Captured ${controlLabel(result)} for a system action.`);
@@ -150,12 +152,14 @@ export function SystemActionMappings({
     setError(null);
     try {
       setBindings(
-        await invoke<SystemActionBinding[]>("save_system_action_binding", {
-          profileId,
-          binding,
-          replaceExisting,
-          alsoTrigger,
-        }),
+        await withRoutingPaused(() =>
+          invoke<SystemActionBinding[]>("save_system_action_binding", {
+            profileId,
+            binding,
+            replaceExisting,
+            alsoTrigger,
+          }),
+        ),
       );
       setCapture(null);
       setConfirmation(null);
@@ -213,10 +217,12 @@ export function SystemActionMappings({
     setError(null);
     try {
       setBindings(
-        await invoke<SystemActionBinding[]>("remove_system_action_binding", {
-          profileId,
-          binding,
-        }),
+        await withRoutingPaused(() =>
+          invoke<SystemActionBinding[]>("remove_system_action_binding", {
+            profileId,
+            binding,
+          }),
+        ),
       );
       setConfirmation(null);
       onNotice("System action binding removed.");
@@ -277,15 +283,17 @@ export function SystemActionMappings({
     setError(null);
     try {
       setBindings(
-        await invoke<SystemActionBinding[]>("save_system_action_binding", {
-          profileId,
-          binding: {
-            ...binding,
-            playFeedbackSound: !binding.playFeedbackSound,
-          },
-          replaceExisting: true,
-          alsoTrigger: true,
-        }),
+        await withRoutingPaused(() =>
+          invoke<SystemActionBinding[]>("save_system_action_binding", {
+            profileId,
+            binding: {
+              ...binding,
+              playFeedbackSound: !binding.playFeedbackSound,
+            },
+            replaceExisting: true,
+            alsoTrigger: true,
+          }),
+        ),
       );
       onNotice(
         binding.playFeedbackSound

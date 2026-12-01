@@ -117,7 +117,6 @@ export function ProfileVirtualMappings({
   const [error, setError] = useState<string | null>(null);
   const [systemActionCount, setSystemActionCount] = useState(0);
   const [hasClutch, setHasClutch] = useState(false);
-  const routingActive = routing.active;
   const assignedActions = new Set(
     mappings.map((mapping) => mapping.logicalAction),
   );
@@ -154,6 +153,25 @@ export function ProfileVirtualMappings({
         (filter === "unassigned" && !assigned))
     );
   });
+
+  const withRoutingPaused = async <T,>(operation: () => Promise<T>) => {
+    setRoutingBusy(true);
+    setError(null);
+    try {
+      setRouting(
+        await invoke<VirtualRoutingStatus>("begin_temporary_routing_pause"),
+      );
+      return await operation();
+    } finally {
+      try {
+        setRouting(
+          await invoke<VirtualRoutingStatus>("finish_temporary_routing_pause"),
+        );
+      } finally {
+        setRoutingBusy(false);
+      }
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -220,14 +238,13 @@ export function ProfileVirtualMappings({
     setSavingMapping(true);
     setError(null);
     try {
-      const next = await invoke<VirtualProfileMapping[]>(
-        "save_virtual_profile_button",
-        {
+      const next = await withRoutingPaused(() =>
+        invoke<VirtualProfileMapping[]>("save_virtual_profile_button", {
           profileId: profile.id,
           proposed: capture.mapping,
           replaceConflict,
           alsoTrigger,
-        },
+        }),
       );
       setMappings(next);
       setInspection(null);
@@ -245,16 +262,17 @@ export function ProfileVirtualMappings({
   };
 
   const learn = async (action: string) => {
-    if (routingActive) return;
     setLearning(action);
     setError(null);
     onNotice(
       `Press and release one button for ${action}, or hold a modifier and press another button.`,
     );
     try {
-      const capture = await invoke<VirtualButtonCapture>(
-        "capture_virtual_profile_button",
-        { profileId: profile.id, logicalAction: action },
+      const capture = await withRoutingPaused(() =>
+        invoke<VirtualButtonCapture>("capture_virtual_profile_button", {
+          profileId: profile.id,
+          logicalAction: action,
+        }),
       );
       if (capture.conflictingActions.length) {
         const control = describeControl(capture.mapping);
@@ -296,11 +314,13 @@ export function ProfileVirtualMappings({
       onConfirm: () => {
         setSavingMapping(true);
         setError(null);
-        void invoke<WheelVirtualMapping>("save_wheel_virtual_profile_button", {
-          profileId: profile.id,
-          proposed: mapping,
-          replaceConflict: false,
-        })
+        void withRoutingPaused(() =>
+          invoke<WheelVirtualMapping>("save_wheel_virtual_profile_button", {
+            profileId: profile.id,
+            proposed: mapping,
+            replaceConflict: false,
+          }),
+        )
           .then((result) => {
             setMappings(result.mappings);
             setConfirmation(null);
@@ -326,7 +346,6 @@ export function ProfileVirtualMappings({
   };
 
   const testControl = async () => {
-    if (routingActive) return;
     setTesting(true);
     setInspection(null);
     setError(null);
@@ -336,9 +355,10 @@ export function ProfileVirtualMappings({
       "Press and release a control, or hold a modifier and press its control.",
     );
     try {
-      const result = await invoke<VirtualControlInspection>(
-        "inspect_virtual_profile_button",
-        { profileId: profile.id },
+      const result = await withRoutingPaused(() =>
+        invoke<VirtualControlInspection>("inspect_virtual_profile_button", {
+          profileId: profile.id,
+        }),
       );
       setInspection(result);
       onNotice(
@@ -366,16 +386,17 @@ export function ProfileVirtualMappings({
   };
 
   const remove = async (mapping: VirtualProfileMapping) => {
-    if (routingActive) return;
     try {
       setMappings(
-        await invoke<VirtualProfileMapping[]>("remove_virtual_profile_button", {
-          profileId: profile.id,
-          deviceId: mapping.deviceId,
-          physicalButton: mapping.physicalButton,
-          modifiers: mapping.modifiers,
-          logicalAction: mapping.logicalAction,
-        }),
+        await withRoutingPaused(() =>
+          invoke<VirtualProfileMapping[]>("remove_virtual_profile_button", {
+            profileId: profile.id,
+            deviceId: mapping.deviceId,
+            physicalButton: mapping.physicalButton,
+            modifiers: mapping.modifiers,
+            logicalAction: mapping.logicalAction,
+          }),
+        ),
       );
       onNotice("Physical button mapping removed.");
     } catch (reason) {
@@ -385,13 +406,13 @@ export function ProfileVirtualMappings({
   };
 
   const migrate = async () => {
-    if (routingActive) return;
     setMigrating(true);
     setError(null);
     try {
-      const report = await invoke<VirtualMappingImport>(
-        "import_profile_virtual_mapping",
-        { profileId: profile.id },
+      const report = await withRoutingPaused(() =>
+        invoke<VirtualMappingImport>("import_profile_virtual_mapping", {
+          profileId: profile.id,
+        }),
       );
       setMappings(report.mappings);
       const warnings = [
@@ -613,9 +634,10 @@ export function ProfileVirtualMappings({
               )}
             </header>
 
-            {routingActive && (
+            {routingBusy && (
               <div className="profile-mapping-notice">
-                Disable live remapping before changing this profile's inputs.
+                Pivot has temporarily paused live remapping and will restore it
+                when this operation finishes.
               </div>
             )}
             {error && <div className="virtual-error">{error}</div>}
@@ -649,7 +671,7 @@ export function ProfileVirtualMappings({
                 <ProfileEncoderMappings
                   profile={profile}
                   busy={busy}
-                  routingActive={routingActive}
+                  withRoutingPaused={withRoutingPaused}
                   onNotice={onNotice}
                 />
               </nav>
@@ -663,7 +685,7 @@ export function ProfileVirtualMappings({
                 profileId={profile.id}
                 disabled={
                   busy ||
-                  routingActive ||
+                  routingBusy ||
                   learning !== null ||
                   testing ||
                   savingMapping
@@ -683,11 +705,12 @@ export function ProfileVirtualMappings({
                 profileId={profile.id}
                 disabled={
                   busy ||
-                  routingActive ||
+                  routingBusy ||
                   learning !== null ||
                   testing ||
                   savingMapping
                 }
+                withRoutingPaused={withRoutingPaused}
                 onNotice={onNotice}
                 onCountChange={setSystemActionCount}
               />
@@ -726,7 +749,7 @@ export function ProfileVirtualMappings({
                   className="secondary compact"
                   disabled={
                     busy ||
-                    routingActive ||
+                    routingBusy ||
                     migrating ||
                     learning !== null ||
                     testing ||
@@ -745,7 +768,7 @@ export function ProfileVirtualMappings({
                       hidden:
                         !isLmu ||
                         busy ||
-                        routingActive ||
+                        routingBusy ||
                         migrating ||
                         learning !== null ||
                         testing ||
@@ -768,7 +791,7 @@ export function ProfileVirtualMappings({
                   <ProfileEncoderMappings
                     profile={profile}
                     busy={busy}
-                    routingActive={routingActive}
+                    withRoutingPaused={withRoutingPaused}
                     onNotice={onNotice}
                   />
                 )}
@@ -784,11 +807,10 @@ export function ProfileVirtualMappings({
                         <small>
                           {inspection.matches.length
                             ? inspection.matches
-                                .map(
-                                  (match) =>
-                                    match.systemAction
-                                      ? `${match.logicalAction} · System action`
-                                      : `${match.logicalAction} · vJoy B${match.virtualButton}`,
+                                .map((match) =>
+                                  match.systemAction
+                                    ? `${match.logicalAction} · System action`
+                                    : `${match.logicalAction} · vJoy B${match.virtualButton}`,
                                 )
                                 .join(" · ")
                             : "Not mapped in this profile"}
@@ -852,7 +874,7 @@ export function ProfileVirtualMappings({
                                       type="button"
                                       aria-label={`Use this ${action.action} binding in all ${profile.wheelName ?? "wheel"} profiles`}
                                       title={`Use this binding in all ${profile.wheelName ?? "wheel"} profiles`}
-                                      disabled={routingActive || savingMapping}
+                                      disabled={routingBusy || savingMapping}
                                       onClick={() =>
                                         shareMappingWithWheelProfiles(mapping)
                                       }
@@ -864,7 +886,7 @@ export function ProfileVirtualMappings({
                                     type="button"
                                     aria-label={`Remove ${action.action} mapping`}
                                     title="Remove this binding"
-                                    disabled={routingActive}
+                                    disabled={routingBusy}
                                     onClick={() => void remove(mapping)}
                                   >
                                     <Trash2 />
@@ -879,7 +901,7 @@ export function ProfileVirtualMappings({
                               className="secondary compact"
                               disabled={
                                 busy ||
-                                routingActive ||
+                                routingBusy ||
                                 learning !== null ||
                                 migrating ||
                                 testing ||

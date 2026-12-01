@@ -61,6 +61,12 @@ struct VirtualRoutingState {
     operation: Mutex<()>,
     session: Mutex<Option<VirtualRoutingSession>>,
     status: Arc<Mutex<VirtualRoutingStatus>>,
+    temporary_pause: Mutex<Option<TemporaryRoutingPause>>,
+}
+
+struct TemporaryRoutingPause {
+    profile_id: Uuid,
+    selection_reason: String,
 }
 
 struct CarContextState {
@@ -93,6 +99,7 @@ struct TrayMenuPresentation {
 
 struct AutoProfileRuntime {
     paused: bool,
+    temporarily_paused: bool,
     manual_override_context: Option<String>,
     debouncer: ConfirmedClassDebouncer,
     last_attempted_profile: Option<Uuid>,
@@ -103,6 +110,7 @@ impl Default for AutoProfileRuntime {
     fn default() -> Self {
         Self {
             paused: false,
+            temporarily_paused: false,
             manual_override_context: None,
             debouncer: ConfirmedClassDebouncer::new(2),
             last_attempted_profile: None,
@@ -850,6 +858,7 @@ fn set_active_workspace(
         .operation
         .lock()
         .map_err(|error| error.to_string())?;
+    cancel_temporary_routing_pause(&routing_state, &auto_state);
     stop_virtual_routing_inner(&routing_state)?;
     {
         let mut setup = setup_state.0.lock().map_err(|error| error.to_string())?;
@@ -1013,6 +1022,7 @@ fn prepare_for_update_inner(app: &tauri::AppHandle) -> Result<(), String> {
         .operation
         .lock()
         .map_err(|error| error.to_string())?;
+    cancel_temporary_routing_pause(&routing_state, &auto_state);
     stop_virtual_routing_inner(&routing_state)?;
     diagnostics::info(
         "app.update.prepared",
@@ -3519,6 +3529,7 @@ fn stop_virtual_routing(
     state: State<'_, VirtualRoutingState>,
     auto_state: State<'_, AutoProfileState>,
 ) -> Result<VirtualRoutingStatus, String> {
+    cancel_temporary_routing_pause(&state, &auto_state);
     pause_auto_profile_selection(&auto_state, "manual routing stop");
     let _operation = state.operation.lock().map_err(|error| error.to_string())?;
     stop_virtual_routing_inner(&state)?;
@@ -3527,6 +3538,108 @@ fn stop_virtual_routing(
         .lock()
         .map(|status| status.clone())
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn begin_temporary_routing_pause(
+    state: State<'_, VirtualRoutingState>,
+    auto_state: State<'_, AutoProfileState>,
+) -> Result<VirtualRoutingStatus, String> {
+    let _operation = state.operation.lock().map_err(|error| error.to_string())?;
+    if state
+        .temporary_pause
+        .lock()
+        .map_err(|error| error.to_string())?
+        .is_some()
+    {
+        return state
+            .status
+            .lock()
+            .map(|status| status.clone())
+            .map_err(|error| error.to_string());
+    }
+    let current = state
+        .status
+        .lock()
+        .map(|status| status.clone())
+        .map_err(|error| error.to_string())?;
+    let Some(profile_id) = current.profile_id.filter(|_| current.active) else {
+        return Ok(current);
+    };
+    *state
+        .temporary_pause
+        .lock()
+        .map_err(|error| error.to_string())? = Some(TemporaryRoutingPause {
+        profile_id,
+        selection_reason: current
+            .selection_reason
+            .unwrap_or_else(|| "Restored after editing inputs".to_owned()),
+    });
+    if let Ok(mut runtime) = auto_state.0.lock() {
+        runtime.temporarily_paused = true;
+    }
+    if let Err(error) = stop_virtual_routing_inner(&state) {
+        cancel_temporary_routing_pause(&state, &auto_state);
+        return Err(error);
+    }
+    diagnostics::info(
+        "routing.edit.paused",
+        format!("Temporarily paused profile {profile_id} while editing inputs"),
+    );
+    state
+        .status
+        .lock()
+        .map(|status| status.clone())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn finish_temporary_routing_pause(
+    app_state: State<'_, AppState>,
+    state: State<'_, VirtualRoutingState>,
+    auto_state: State<'_, AutoProfileState>,
+) -> Result<VirtualRoutingStatus, String> {
+    let pause = state
+        .temporary_pause
+        .lock()
+        .map_err(|error| error.to_string())?
+        .take();
+    let Some(pause) = pause else {
+        return state
+            .status
+            .lock()
+            .map(|status| status.clone())
+            .map_err(|error| error.to_string());
+    };
+    let result =
+        start_virtual_routing_inner(pause.profile_id, pause.selection_reason, &app_state, &state);
+    if let Ok(mut runtime) = auto_state.0.lock() {
+        runtime.temporarily_paused = false;
+    }
+    match result {
+        Ok(status) => {
+            diagnostics::info(
+                "routing.edit.resumed",
+                format!("Restored profile {} after editing inputs", pause.profile_id),
+            );
+            Ok(status)
+        }
+        Err(error) => {
+            diagnostics::warn("routing.edit.resume-failed", error.clone());
+            Err(format!(
+                "The input change was saved, but live remapping could not resume: {error}"
+            ))
+        }
+    }
+}
+
+fn cancel_temporary_routing_pause(state: &VirtualRoutingState, auto_state: &AutoProfileState) {
+    if let Ok(mut pause) = state.temporary_pause.lock() {
+        *pause = None;
+    }
+    if let Ok(mut runtime) = auto_state.0.lock() {
+        runtime.temporarily_paused = false;
+    }
 }
 
 fn stop_virtual_routing_inner(state: &VirtualRoutingState) -> Result<(), String> {
@@ -5687,6 +5800,7 @@ fn stop_routing_from_tray(app: tauri::AppHandle) {
         pause_auto_profile_selection(&auto_state, "tray routing stop");
         let state = app.state::<VirtualRoutingState>();
         let _operation = state.operation.lock().map_err(|error| error.to_string())?;
+        cancel_temporary_routing_pause(&state, &auto_state);
         let was_active = state
             .status
             .lock()
@@ -5952,6 +6066,7 @@ pub fn run() {
             operation: Mutex::new(()),
             session: Mutex::new(None),
             status: Arc::new(Mutex::new(VirtualRoutingStatus::default())),
+            temporary_pause: Mutex::new(None),
         })
         .manage(AutoProfileState(Mutex::new(AutoProfileRuntime::default())))
         .manage(CarContextState {
@@ -6149,6 +6264,8 @@ pub fn run() {
             start_virtual_routing,
             start_default_virtual_routing,
             stop_virtual_routing,
+            begin_temporary_routing_pause,
+            finish_temporary_routing_pause,
             start_virtual_binding_setup,
             stop_virtual_binding_setup,
             arm_virtual_binding_action,
@@ -6271,7 +6388,7 @@ fn apply_ac_automatic_profile_selection(app: &tauri::AppHandle, context: &AcCont
             runtime.reset("Automatic profile selection waits for Virtual Input mode.");
             return;
         }
-        if runtime.paused {
+        if runtime.paused || runtime.temporarily_paused {
             runtime.debouncer.reset();
             runtime.last_attempted_profile = None;
             return;
@@ -6379,7 +6496,10 @@ fn apply_ac_automatic_profile_selection(app: &tauri::AppHandle, context: &AcCont
         let Ok(mut runtime) = auto_state.0.lock() else {
             return;
         };
-        if runtime.paused || runtime.last_attempted_profile == Some(profile.id) {
+        if runtime.paused
+            || runtime.temporarily_paused
+            || runtime.last_attempted_profile == Some(profile.id)
+        {
             return;
         }
         runtime.last_attempted_profile = Some(profile.id);
@@ -6444,7 +6564,7 @@ fn apply_automatic_profile_selection(app: &tauri::AppHandle, context: &CarContex
             runtime.reset("Automatic profile selection waits for Virtual Input mode.");
             return;
         }
-        if runtime.paused {
+        if runtime.paused || runtime.temporarily_paused {
             runtime.debouncer.reset();
             runtime.last_attempted_profile = None;
             return;
@@ -6536,7 +6656,7 @@ fn apply_automatic_profile_selection(app: &tauri::AppHandle, context: &CarContex
         let Ok(mut runtime) = auto_state.0.lock() else {
             return;
         };
-        if runtime.paused {
+        if runtime.paused || runtime.temporarily_paused {
             return;
         }
         if runtime.last_attempted_profile == Some(profile.id) {
@@ -6875,6 +6995,27 @@ mod tests {
             false
         ));
         assert!(update_pressed_system_buttons(&mut held, source, true));
+    }
+
+    #[test]
+    fn explicit_routing_stops_cancel_a_pending_temporary_resume() {
+        let routing = VirtualRoutingState {
+            operation: Mutex::new(()),
+            session: Mutex::new(None),
+            status: Arc::new(Mutex::new(VirtualRoutingStatus::default())),
+            temporary_pause: Mutex::new(Some(TemporaryRoutingPause {
+                profile_id: Uuid::nil(),
+                selection_reason: "Test profile".to_owned(),
+            })),
+        };
+        let mut runtime = AutoProfileRuntime::default();
+        runtime.temporarily_paused = true;
+        let auto = AutoProfileState(Mutex::new(runtime));
+
+        cancel_temporary_routing_pause(&routing, &auto);
+
+        assert!(routing.temporary_pause.lock().unwrap().is_none());
+        assert!(!auto.0.lock().unwrap().temporarily_paused);
     }
 
     #[test]

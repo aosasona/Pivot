@@ -142,12 +142,12 @@ function findEncoderConflicts(
 export function ProfileEncoderMappings({
   profile,
   busy,
-  routingActive,
+  withRoutingPaused,
   onNotice,
 }: {
   profile: Profile;
   busy: boolean;
-  routingActive: boolean;
+  withRoutingPaused: <T>(operation: () => Promise<T>) => Promise<T>;
   onNotice: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -198,8 +198,8 @@ export function ProfileEncoderMappings({
     setCapturing(kind);
     setError(null);
     try {
-      const control = await invoke<VirtualEncoderControl>(
-        "learn_virtual_encoder_control",
+      const control = await withRoutingPaused(() =>
+        invoke<VirtualEncoderControl>("learn_virtual_encoder_control"),
       );
       setDraft((current) =>
         current ? { ...current, [kind]: control } : current,
@@ -225,13 +225,12 @@ export function ProfileEncoderMappings({
     setError(null);
     try {
       setEncoders(
-        await invoke<VirtualEncoderGroup[]>(
-          "save_virtual_profile_encoder_group",
-          {
+        await withRoutingPaused(() =>
+          invoke<VirtualEncoderGroup[]>("save_virtual_profile_encoder_group", {
             profileId: profile.id,
             originalName,
             encoder: draft,
-          },
+          }),
         ),
       );
       onNotice(`${draft.name} saved for ${profile.name}.`);
@@ -248,9 +247,11 @@ export function ProfileEncoderMappings({
     setSaving(true);
     try {
       setEncoders(
-        await invoke<VirtualEncoderGroup[]>(
-          "remove_virtual_profile_encoder_group",
-          { profileId: profile.id, name },
+        await withRoutingPaused(() =>
+          invoke<VirtualEncoderGroup[]>(
+            "remove_virtual_profile_encoder_group",
+            { profileId: profile.id, name },
+          ),
         ),
       );
       setDraft(null);
@@ -313,7 +314,7 @@ export function ProfileEncoderMappings({
       <button
         type="button"
         className="secondary compact"
-        disabled={busy || routingActive || !actions.length}
+        disabled={busy || !actions.length}
         onClick={() => setOpen(true)}
       >
         <Gauge /> Encoders{encoders.length ? ` (${encoders.length})` : ""}
@@ -629,7 +630,6 @@ export function ProfileEncoderMappings({
                     disabled={
                       busy ||
                       saving ||
-                      routingActive ||
                       !canSave ||
                       conflicts.messages.length > 0
                     }
