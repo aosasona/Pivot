@@ -115,6 +115,13 @@ pub struct ProfileBinding {
     trigger: PhysicalButton,
     modifiers: BTreeSet<PhysicalButton>,
     action: LogicalAction,
+    hold: Option<HoldAction>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct HoldAction {
+    action: LogicalAction,
+    duration: Duration,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -209,7 +216,18 @@ impl ProfileBinding {
             trigger,
             modifiers,
             action,
+            hold: None,
         })
+    }
+
+    pub fn with_hold_action(mut self, action: LogicalAction, duration: Duration) -> Result<Self> {
+        ensure!(!duration.is_zero(), "button hold duration must be positive");
+        ensure!(
+            action != self.action,
+            "press and hold actions must be different"
+        );
+        self.hold = Some(HoldAction { action, duration });
+        Ok(self)
     }
 }
 
@@ -223,6 +241,7 @@ struct BindingInput {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ProfileMapping {
     actions: BTreeMap<BindingInput, BTreeSet<LogicalAction>>,
+    holds: BTreeMap<BindingInput, HoldAction>,
     encoder_groups: BTreeMap<String, EncoderGroup>,
 }
 
@@ -238,6 +257,7 @@ impl ProfileMapping {
 
     pub fn from_bindings(entries: impl IntoIterator<Item = ProfileBinding>) -> Result<Self> {
         let mut actions = BTreeMap::new();
+        let mut holds = BTreeMap::new();
         for binding in entries {
             let input = BindingInput {
                 trigger: binding.trigger,
@@ -245,14 +265,27 @@ impl ProfileMapping {
             };
             ensure!(
                 actions
-                    .entry(input)
+                    .entry(input.clone())
                     .or_insert_with(BTreeSet::new)
                     .insert(binding.action),
                 "a physical chord cannot target the same action more than once"
             );
+            if let Some(hold) = binding.hold {
+                ensure!(
+                    holds.insert(input, hold).is_none(),
+                    "a physical chord cannot define more than one hold action"
+                );
+            }
+        }
+        for input in holds.keys() {
+            ensure!(
+                actions.get(input).is_some_and(|actions| actions.len() == 1),
+                "a hold-enabled physical chord must target exactly one press action"
+            );
         }
         Ok(Self {
             actions,
+            holds,
             encoder_groups: BTreeMap::new(),
         })
     }
@@ -381,6 +414,13 @@ impl ProfileMapping {
                 );
             }
         }
+        for hold in self.holds.values() {
+            ensure!(
+                layout.button_for(&hold.action).is_some(),
+                "profile hold action '{}' is missing from the virtual layout",
+                hold.action.as_str()
+            );
+        }
         for mode in self
             .encoder_groups
             .values()
@@ -411,6 +451,7 @@ pub struct MappingEngine<B: VirtualInputBackend> {
     pressed_sources: BTreeSet<PhysicalButton>,
     competing_modifier_counts: BTreeMap<PhysicalButton, usize>,
     active_bindings: BTreeMap<BindingInput, BTreeSet<u32>>,
+    active_holds: BTreeMap<BindingInput, ActiveHold>,
     output_owners: BTreeMap<u32, BTreeSet<BindingInput>>,
     regular_output_pressed_at: BTreeMap<u32, Instant>,
     pending_regular_releases: BTreeMap<u32, Instant>,
@@ -419,6 +460,12 @@ pub struct MappingEngine<B: VirtualInputBackend> {
     active_encoder_pulse: Option<(u32, Instant)>,
     next_encoder_pulse_at: Option<Instant>,
     connected: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ActiveHold {
+    started_at: Instant,
+    fired: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -449,6 +496,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
             pressed_sources: BTreeSet::new(),
             competing_modifier_counts: BTreeMap::new(),
             active_bindings: BTreeMap::new(),
+            active_holds: BTreeMap::new(),
             output_owners: BTreeMap::new(),
             regular_output_pressed_at: BTreeMap::new(),
             pending_regular_releases: BTreeMap::new(),
@@ -520,9 +568,27 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         now: Instant,
     ) -> Result<ButtonResolution> {
         ensure!(self.connected, "mapping engine is disconnected");
+        self.advance_holds(now);
+        self.reconcile(now)?;
         self.advance_encoder_pulses(now)?;
         self.advance_regular_releases(now)?;
         let mapped = self.profile.references(source);
+        let short_press_actions = (!pressed)
+            .then(|| {
+                self.active_holds
+                    .iter()
+                    .filter(|(input, state)| &input.trigger == source && !state.fired)
+                    .flat_map(|(input, _)| {
+                        self.profile
+                            .actions
+                            .get(input)
+                            .into_iter()
+                            .flatten()
+                            .cloned()
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let changed = if pressed {
             if let Some(count) = competing_modifier_count {
                 self.competing_modifier_counts.insert(source.clone(), count);
@@ -552,6 +618,13 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         if changed {
             self.reconcile(now)?;
         }
+        for action in short_press_actions {
+            let button = self
+                .layout
+                .button_for(&action)
+                .expect("profile mappings are validated against the layout");
+            self.queue_encoder_pulse(button, now)?;
+        }
         Ok(ButtonResolution {
             mapped,
             profile_modifier_count: pressed
@@ -570,6 +643,8 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
 
     fn tick_at(&mut self, now: Instant) -> Result<()> {
         ensure!(self.connected, "mapping engine is disconnected");
+        self.advance_holds(now);
+        self.reconcile(now)?;
         self.advance_encoder_pulses(now)?;
         self.advance_regular_releases(now)
     }
@@ -581,6 +656,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         self.pressed_sources.clear();
         self.competing_modifier_counts.clear();
         self.active_bindings.clear();
+        self.active_holds.clear();
         self.output_owners.clear();
         self.regular_output_pressed_at.clear();
         self.pending_regular_releases.clear();
@@ -596,6 +672,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         self.pressed_sources.clear();
         self.competing_modifier_counts.clear();
         self.active_bindings.clear();
+        self.active_holds.clear();
         self.output_owners.clear();
         self.regular_output_pressed_at.clear();
         self.pending_regular_releases.clear();
@@ -621,7 +698,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
     }
 
     fn reconcile(&mut self, now: Instant) -> Result<()> {
-        let desired_bindings = self
+        let selected_bindings = self
             .profile
             .active_bindings(&self.pressed_sources)
             .into_iter()
@@ -630,7 +707,32 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
                     .get(&input.trigger)
                     .is_none_or(|count| input.modifiers.len() >= *count)
             })
+            .collect::<BTreeMap<_, _>>();
+        self.active_holds
+            .retain(|input, _| selected_bindings.contains_key(input));
+        for input in selected_bindings.keys() {
+            if self.profile.holds.contains_key(input) {
+                self.active_holds
+                    .entry(input.clone())
+                    .or_insert(ActiveHold {
+                        started_at: now,
+                        fired: false,
+                    });
+            }
+        }
+        let desired_bindings = selected_bindings
+            .into_iter()
             .map(|(input, actions)| {
+                let actions = match (
+                    self.profile.holds.get(&input),
+                    self.active_holds.get(&input),
+                ) {
+                    (Some(hold), Some(state)) if state.fired => {
+                        BTreeSet::from([hold.action.clone()])
+                    }
+                    (Some(_), Some(_)) => BTreeSet::new(),
+                    _ => actions,
+                };
                 let buttons = actions
                     .into_iter()
                     .map(|action| {
@@ -695,6 +797,17 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         self.active_bindings = desired_bindings;
         self.output_owners = desired_owners;
         Ok(())
+    }
+
+    fn advance_holds(&mut self, now: Instant) {
+        for (input, state) in &mut self.active_holds {
+            if !state.fired
+                && let Some(hold) = self.profile.holds.get(input)
+                && now.saturating_duration_since(state.started_at) >= hold.duration
+            {
+                state.fired = true;
+            }
+        }
     }
 
     fn advance_regular_releases(&mut self, now: Instant) -> Result<()> {
@@ -921,6 +1034,69 @@ mod tests {
         engine.tick_at(now + MINIMUM_BUTTON_PRESS_DURATION).unwrap();
 
         assert_eq!(engine.backend().events(), [(1, true), (1, false)]);
+    }
+
+    #[test]
+    fn a_short_hold_enabled_press_emits_only_the_press_action_after_release() {
+        let source = button("gt-neo", 5);
+        let binding = ProfileBinding::new(source.clone(), [], action("pit_limiter"))
+            .unwrap()
+            .with_hold_action(action("headlights"), Duration::from_millis(500))
+            .unwrap();
+        let mapping = ProfileMapping::from_bindings([binding]).unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        assert!(engine.backend().events().is_empty());
+        engine
+            .handle_button_at(&source, false, now + Duration::from_millis(200))
+            .unwrap();
+        engine
+            .tick_at(now + Duration::from_millis(200) + ENCODER_PULSE_DURATION)
+            .unwrap();
+
+        assert_eq!(engine.backend().events(), [(1, true), (1, false)]);
+    }
+
+    #[test]
+    fn crossing_the_hold_threshold_emits_only_the_hold_action() {
+        let source = button("gt-neo", 5);
+        let binding = ProfileBinding::new(source.clone(), [], action("pit_limiter"))
+            .unwrap()
+            .with_hold_action(action("headlights"), Duration::from_millis(500))
+            .unwrap();
+        let mapping = ProfileMapping::from_bindings([binding]).unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        engine.tick_at(now + Duration::from_millis(500)).unwrap();
+        engine
+            .handle_button_at(&source, false, now + Duration::from_millis(600))
+            .unwrap();
+
+        assert_eq!(engine.backend().events(), [(2, true), (2, false)]);
+    }
+
+    #[test]
+    fn profile_change_cancels_a_pending_hold_without_emitting_either_action() {
+        let source = button("gt-neo", 5);
+        let binding = ProfileBinding::new(source.clone(), [], action("pit_limiter"))
+            .unwrap()
+            .with_hold_action(action("headlights"), Duration::from_millis(500))
+            .unwrap();
+        let mapping = ProfileMapping::from_bindings([binding]).unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        engine.set_profile(ProfileMapping::default()).unwrap();
+
+        assert!(engine.backend().events().is_empty());
     }
 
     #[test]
