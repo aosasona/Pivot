@@ -7,10 +7,10 @@ use lmukit_core::storage::{
     ApplicationVolumeOperation, AudioDeviceRole, AudioDeviceTarget, CompanionApp,
     CompanionAppIssue, InputMode, LaunchMode, MicrophoneOperation, Profile, Store, SystemAction,
     SystemActionBinding, VirtualAnalogAxisMapping, VirtualAxisCalibration, VirtualAxisId,
-    VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonMapping, VirtualButtonModifier,
-    VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl, VirtualEncoderGroup,
-    VirtualEncoderMode as StoredEncoderMode, VirtualProfileMapping, Wheel, WheelControlLabel,
-    WorkspaceClutchSettings, WorkspaceKind, resolve_virtual_button_mappings,
+    VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonHold, VirtualButtonMapping,
+    VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl,
+    VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode, VirtualProfileMapping, Wheel,
+    WheelControlLabel, WorkspaceClutchSettings, WorkspaceKind, resolve_virtual_button_mappings,
     validate_assetto_corsa_root, validate_companion_apps_for_mode,
 };
 use lmukit_virtual::{
@@ -482,6 +482,14 @@ struct VirtualProfileMappingSummary {
     physical_button: u32,
     modifiers: Vec<VirtualButtonModifierSummary>,
     logical_action: String,
+    hold: Option<VirtualButtonHoldSummary>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VirtualButtonHoldSummary {
+    logical_action: String,
+    duration_ms: u32,
 }
 
 #[derive(Serialize)]
@@ -489,6 +497,7 @@ struct VirtualProfileMappingSummary {
 struct VirtualButtonCaptureSummary {
     mapping: VirtualProfileMappingSummary,
     conflicting_actions: Vec<String>,
+    hold_conflict: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -610,6 +619,7 @@ struct VirtualControlInspectionMatch {
     logical_action: String,
     virtual_button: Option<u32>,
     system_action: bool,
+    activation: &'static str,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -2281,13 +2291,33 @@ async fn capture_virtual_profile_button(
         physical_button: pressed.button_id,
         modifiers,
         logical_action,
+        hold: None,
     };
     let conflicting_actions = store
         .virtual_button_conflicts(profile_id, &proposed)
         .map_err(|error| error.to_string())?;
+    let proposed_modifiers = proposed
+        .modifiers
+        .iter()
+        .map(|modifier| (&modifier.device_id, modifier.physical_button))
+        .collect::<BTreeSet<_>>();
+    let hold_conflict = profile.virtual_mapping.as_ref().is_some_and(|mapping| {
+        mapping.buttons.iter().any(|entry| {
+            entry.hold.is_some()
+                && entry.device_id == proposed.device_id
+                && entry.physical_button == proposed.physical_button
+                && entry
+                    .modifiers
+                    .iter()
+                    .map(|modifier| (&modifier.device_id, modifier.physical_button))
+                    .collect::<BTreeSet<_>>()
+                    == proposed_modifiers
+        })
+    });
     Ok(VirtualButtonCaptureSummary {
         mapping: mapping_summary(&proposed),
         conflicting_actions,
+        hold_conflict,
     })
 }
 
@@ -2463,6 +2493,19 @@ fn save_virtual_profile_button(
 }
 
 #[tauri::command]
+fn configure_virtual_profile_button_hold(
+    profile_id: Uuid,
+    proposed: VirtualProfileMappingSummary,
+    state: State<'_, AppState>,
+) -> Result<Vec<VirtualProfileMappingSummary>, String> {
+    let store = state.0.lock().map_err(|error| error.to_string())?;
+    store
+        .configure_profile_virtual_button_hold(profile_id, stored_button_mapping(proposed))
+        .map(|mapping| mapping_summaries(Some(&mapping)))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn save_wheel_virtual_profile_button(
     profile_id: Uuid,
     proposed: VirtualProfileMappingSummary,
@@ -2565,16 +2608,34 @@ async fn inspect_virtual_profile_button(
     let mut matches = virtual_matches
         .into_iter()
         .filter(|mapping| Some(mapping.modifiers.len()) == winning_specificity)
-        .filter_map(|mapping| {
-            store
+        .flat_map(|mapping| {
+            let mut resolved = Vec::new();
+            if let Some(layout) = store
                 .virtual_layout_for_workspace(&profile.workspace_id)
                 .iter()
                 .find(|entry| entry.logical_action == mapping.logical_action)
-                .map(|layout| VirtualControlInspectionMatch {
+            {
+                resolved.push(VirtualControlInspectionMatch {
                     logical_action: mapping.logical_action.clone(),
                     virtual_button: Some(layout.virtual_button),
                     system_action: false,
-                })
+                    activation: "press",
+                });
+            }
+            if let Some(hold) = &mapping.hold
+                && let Some(layout) = store
+                    .virtual_layout_for_workspace(&profile.workspace_id)
+                    .iter()
+                    .find(|entry| entry.logical_action == hold.logical_action)
+            {
+                resolved.push(VirtualControlInspectionMatch {
+                    logical_action: hold.logical_action.clone(),
+                    virtual_button: Some(layout.virtual_button),
+                    system_action: false,
+                    activation: "hold",
+                });
+            }
+            resolved
         })
         .collect::<Vec<_>>();
     matches.extend(
@@ -2587,6 +2648,7 @@ async fn inspect_virtual_profile_button(
                         logical_action,
                         virtual_button: None,
                         system_action: true,
+                        activation: "press",
                     }
                 })
             }),
@@ -2669,6 +2731,10 @@ fn mapping_summary(entry: &VirtualButtonMapping) -> VirtualProfileMappingSummary
             })
             .collect(),
         logical_action: entry.logical_action.clone(),
+        hold: entry.hold.as_ref().map(|hold| VirtualButtonHoldSummary {
+            logical_action: hold.logical_action.clone(),
+            duration_ms: hold.duration_ms,
+        }),
     }
 }
 
@@ -2687,6 +2753,10 @@ fn stored_button_mapping(entry: VirtualProfileMappingSummary) -> VirtualButtonMa
             })
             .collect(),
         logical_action: entry.logical_action,
+        hold: entry.hold.map(|hold| VirtualButtonHold {
+            logical_action: hold.logical_action,
+            duration_ms: hold.duration_ms,
+        }),
     }
 }
 
@@ -3349,8 +3419,19 @@ fn start_virtual_routing_locked(
                         .collect::<Result<Vec<_>, _>>()?;
                     let action = LogicalAction::new(entry.logical_action.clone())
                         .map_err(|error| error.to_string())?;
-                    ProfileBinding::new(trigger, modifiers, action)
-                        .map_err(|error| error.to_string())
+                    let binding = ProfileBinding::new(trigger, modifiers, action)
+                        .map_err(|error| error.to_string())?;
+                    if let Some(hold) = &entry.hold {
+                        binding
+                            .with_hold_action(
+                                LogicalAction::new(hold.logical_action.clone())
+                                    .map_err(|error| error.to_string())?,
+                                std::time::Duration::from_millis(u64::from(hold.duration_ms)),
+                            )
+                            .map_err(|error| error.to_string())
+                    } else {
+                        Ok(binding)
+                    }
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         )
@@ -3982,6 +4063,9 @@ fn run_virtual_routing_worker(
                     }
                     DirectInputEvent::Disconnected { device_id, .. } => {
                         if let Some(engine) = engine.as_mut() {
+                            engine
+                                .disconnect_physical_device(&device_id)
+                                .map_err(|error| error.to_string())?;
                             for mapping in analog_axes
                                 .iter()
                                 .filter(|mapping| mapping.input.device_id() == device_id)
@@ -6398,6 +6482,7 @@ pub fn run() {
             start_live_input_monitor,
             stop_live_input_monitor,
             save_virtual_profile_button,
+            configure_virtual_profile_button_hold,
             save_wheel_virtual_profile_button,
             inspect_virtual_profile_button,
             remove_virtual_profile_button,

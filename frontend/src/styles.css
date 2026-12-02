@@ -6292,11 +6292,118 @@ textarea,
   align-items: center;
   gap: 2px;
 }
+.profile-mapping-source-copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.profile-mapping-hold-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--amber);
+  font-size: calc(10px * var(--font-scale));
+}
+.profile-mapping-hold-summary svg {
+  width: 11px;
+}
 .profile-mapping-sources button:hover {
   color: var(--amber);
 }
 .profile-mapping-sources svg {
   width: 13px;
+}
+.button-hold-backdrop {
+  z-index: 140;
+}
+.button-hold-dialog {
+  width: min(560px, 100%);
+  padding: 24px;
+  border: 1px solid rgba(198, 243, 107, 0.24);
+  background: #151514;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+}
+.button-hold-dialog > header,
+.button-hold-dialog > header > span,
+.button-hold-dialog > footer,
+.button-hold-duration > div {
+  display: flex;
+  align-items: center;
+}
+.button-hold-dialog > header {
+  justify-content: space-between;
+  gap: 16px;
+}
+.button-hold-dialog > header > span {
+  gap: 12px;
+}
+.button-hold-dialog > header > span > svg {
+  width: 28px;
+  color: var(--teal);
+}
+.button-hold-dialog h3,
+.button-hold-dialog p {
+  margin: 0;
+}
+.button-hold-dialog header small {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--teal);
+  font-size: calc(10px * var(--font-scale));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.button-hold-dialog > p {
+  margin-top: 18px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.button-hold-dialog > p strong {
+  color: #e7eee9;
+}
+.button-hold-fields {
+  display: grid;
+  gap: 18px;
+  margin-top: 22px;
+}
+.button-hold-duration > span,
+.button-hold-duration > small {
+  display: block;
+}
+.button-hold-duration > span {
+  margin-bottom: 8px;
+  color: #dfe7e2;
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 650;
+}
+.button-hold-duration > div {
+  gap: 10px;
+}
+.button-hold-duration input[type="range"] {
+  min-width: 0;
+  flex: 1;
+}
+.button-hold-duration input[type="number"] {
+  width: 88px;
+  height: 38px;
+}
+.button-hold-duration > div > span {
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+}
+.button-hold-duration > small {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale));
+}
+.button-hold-dialog > footer {
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.button-hold-dialog > footer > span {
+  flex: 1;
 }
 .profile-mapping-modifier {
   color: var(--teal);

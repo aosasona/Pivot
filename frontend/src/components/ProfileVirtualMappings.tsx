@@ -10,6 +10,7 @@ import {
   Search,
   SlidersHorizontal,
   Square,
+  Timer,
   Trash2,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import { LiveInputGrid } from "./LiveInputGrid";
 import { ProfileEncoderMappings } from "./ProfileEncoderMappings";
 import { ProfileClutchMapping } from "./ProfileClutchMapping";
 import { SystemActionMappings } from "./SystemActionMappings";
+import { SearchSelect } from "./SearchSelect";
 import type { InputMode } from "./InputModeSwitch";
 
 export type ProfileInputSection = "buttons" | "clutch" | "system";
@@ -73,6 +75,14 @@ function describeControl(
   ].join(" + ");
 }
 
+function controlKey(mapping: VirtualProfileMapping) {
+  const modifiers = mapping.modifiers
+    .map((modifier) => `${modifier.deviceId}:${modifier.physicalButton}`)
+    .sort()
+    .join("+");
+  return `${mapping.deviceId}:${mapping.physicalButton}:${modifiers}`;
+}
+
 export function ProfileVirtualMappings({
   profile,
   busy,
@@ -102,6 +112,11 @@ export function ProfileVirtualMappings({
   const [migrating, setMigrating] = useState(false);
   const [learning, setLearning] = useState<string | null>(null);
   const [savingMapping, setSavingMapping] = useState(false);
+  const [holdEditor, setHoldEditor] = useState<VirtualProfileMapping | null>(
+    null,
+  );
+  const [holdAction, setHoldAction] = useState<string | null>(null);
+  const [holdDuration, setHoldDuration] = useState(500);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [testing, setTesting] = useState(false);
   const [inspection, setInspection] = useState<VirtualControlInspection | null>(
@@ -138,7 +153,10 @@ export function ProfileVirtualMappings({
   const [systemActionCount, setSystemActionCount] = useState(0);
   const [hasClutch, setHasClutch] = useState(false);
   const assignedActions = new Set(
-    mappings.map((mapping) => mapping.logicalAction),
+    mappings.flatMap((mapping) => [
+      mapping.logicalAction,
+      ...(mapping.hold ? [mapping.hold.logicalAction] : []),
+    ]),
   );
   const inspectionControl = inspection
     ? [
@@ -162,7 +180,9 @@ export function ProfileVirtualMappings({
   const visibleActions = actions.filter((action) => {
     const assigned = assignedActions.has(action.action);
     const actionMappings = mappings.filter(
-      (mapping) => mapping.logicalAction === action.action,
+      (mapping) =>
+        mapping.logicalAction === action.action ||
+        mapping.hold?.logicalAction === action.action,
     );
     const candidateTokens = searchTokens(
       [
@@ -178,6 +198,8 @@ export function ProfileVirtualMappings({
             mapping.deviceId,
             mapping.physicalButton,
           ) ?? "",
+          mapping.hold?.logicalAction ?? "",
+          mapping.hold ? `hold ${mapping.hold.durationMs} ms` : "",
           ...mapping.modifiers.flatMap((modifier) => [
             modifier.deviceName,
             modifier.deviceId,
@@ -356,16 +378,28 @@ export function ProfileVirtualMappings({
         const existing = capture.conflictingActions
           .map((item) => `“${item}”`)
           .join(", ");
-        setConfirmation({
-          title: "What should this control trigger?",
-          description: `${control} currently triggers ${existing}. It can trigger those actions together with “${action}”, or replace them. This only changes the current profile.`,
-          confirmLabel: "Trigger both",
-          onConfirm: () => void saveCapturedMapping(capture, false, true),
-          alternateLabel: "Replace mapping",
-          onAlternate: () => void saveCapturedMapping(capture, true),
-        });
+        setConfirmation(
+          capture.holdConflict
+            ? {
+                title: "Replace this press-or-hold control?",
+                description: `${control} currently triggers ${existing} and has a hold action. Press-or-hold controls cannot also trigger another press action. Replacing it will remove both its current press and hold behavior.`,
+                confirmLabel: "Replace mapping",
+                danger: true,
+                onConfirm: () => void saveCapturedMapping(capture, true),
+              }
+            : {
+                title: "What should this control trigger?",
+                description: `${control} currently triggers ${existing}. It can trigger those actions together with “${action}”, or replace them. This only changes the current profile.`,
+                confirmLabel: "Trigger both",
+                onConfirm: () => void saveCapturedMapping(capture, false, true),
+                alternateLabel: "Replace mapping",
+                onAlternate: () => void saveCapturedMapping(capture, true),
+              },
+        );
         onNotice(
-          `${control} already triggers ${capture.conflictingActions.join(", ")}. Choose whether to trigger both or replace it.`,
+          capture.holdConflict
+            ? `${control} already has exclusive press-or-hold behavior. Replace it to use ${action}.`
+            : `${control} already triggers ${capture.conflictingActions.join(", ")}. Choose whether to trigger both or replace it.`,
         );
       } else {
         await saveCapturedMapping(capture, false);
@@ -501,6 +535,50 @@ export function ProfileVirtualMappings({
     } catch (reason) {
       setError(String(reason));
       onNotice(String(reason));
+    }
+  };
+
+  const editHold = (mapping: VirtualProfileMapping) => {
+    setHoldEditor(mapping);
+    setHoldAction(mapping.hold?.logicalAction ?? null);
+    setHoldDuration(mapping.hold?.durationMs ?? 500);
+  };
+
+  const saveHold = async (remove = false) => {
+    if (!holdEditor) return;
+    if (!remove && !holdAction) return;
+    setSavingMapping(true);
+    setError(null);
+    try {
+      const next = await withRoutingPaused(() =>
+        invoke<VirtualProfileMapping[]>(
+          "configure_virtual_profile_button_hold",
+          {
+            profileId: profile.id,
+            proposed: {
+              ...holdEditor,
+              hold: remove
+                ? null
+                : {
+                    logicalAction: holdAction,
+                    durationMs: holdDuration,
+                  },
+            },
+          },
+        ),
+      );
+      setMappings(next);
+      setHoldEditor(null);
+      onNotice(
+        remove
+          ? "Hold action removed."
+          : `Holding the control will trigger ${holdAction} after ${holdDuration} ms.`,
+      );
+    } catch (reason) {
+      setError(String(reason));
+      onNotice(String(reason));
+    } finally {
+      setSavingMapping(false);
     }
   };
 
@@ -914,7 +992,7 @@ export function ProfileVirtualMappings({
                                 .map((match) =>
                                   match.systemAction
                                     ? `${match.logicalAction} · System action`
-                                    : `${match.logicalAction} · vJoy B${match.virtualButton}`,
+                                    : `${match.logicalAction} · vJoy B${match.virtualButton}${match.activation === "hold" ? " · Hold" : ""}`,
                                 )
                                 .join(" · ")
                             : "Not mapped in this profile"}
@@ -934,6 +1012,10 @@ export function ProfileVirtualMappings({
                     {visibleActions.map((action) => {
                       const assigned = mappings.filter(
                         (mapping) => mapping.logicalAction === action.action,
+                      );
+                      const heldBy = mappings.filter(
+                        (mapping) =>
+                          mapping.hold?.logicalAction === action.action,
                       );
                       return (
                         <div
@@ -960,27 +1042,66 @@ export function ProfileVirtualMappings({
                                   )
                                   .join("+")}`}
                               >
-                                {mapping.modifiers.map((modifier) => (
-                                  <span
-                                    className="profile-mapping-modifier"
-                                    key={`${modifier.deviceId}-${modifier.physicalButton}`}
-                                  >
+                                <span className="profile-mapping-source-copy">
+                                  <span>
+                                    {mapping.modifiers.map((modifier) => (
+                                      <span
+                                        className="profile-mapping-modifier"
+                                        key={`${modifier.deviceId}-${modifier.physicalButton}`}
+                                      >
+                                        {describePhysicalControl(
+                                          controlLabels,
+                                          modifier.deviceId,
+                                          modifier.deviceName,
+                                          modifier.physicalButton,
+                                        )}{" "}
+                                        +
+                                      </span>
+                                    ))}
                                     {describePhysicalControl(
                                       controlLabels,
-                                      modifier.deviceId,
-                                      modifier.deviceName,
-                                      modifier.physicalButton,
-                                    )}{" "}
-                                    +
+                                      mapping.deviceId,
+                                      mapping.deviceName,
+                                      mapping.physicalButton,
+                                    )}
                                   </span>
-                                ))}
-                                {describePhysicalControl(
-                                  controlLabels,
-                                  mapping.deviceId,
-                                  mapping.deviceName,
-                                  mapping.physicalButton,
-                                )}
+                                  {mapping.hold && (
+                                    <small className="profile-mapping-hold-summary">
+                                      <Timer /> Hold {mapping.hold.durationMs}{" "}
+                                      ms → {mapping.hold.logicalAction}
+                                    </small>
+                                  )}
+                                </span>
                                 <span className="profile-mapping-source-actions">
+                                  <button
+                                    type="button"
+                                    aria-label={`${mapping.hold ? "Edit" : "Add"} hold action for ${action.action}`}
+                                    title={
+                                      mappings.some(
+                                        (other) =>
+                                          other !== mapping &&
+                                          controlKey(other) ===
+                                            controlKey(mapping),
+                                      )
+                                        ? "A hold action requires this control to have one press action"
+                                        : mapping.hold
+                                          ? "Edit hold action"
+                                          : "Add a hold action"
+                                    }
+                                    disabled={
+                                      routingBusy ||
+                                      savingMapping ||
+                                      mappings.some(
+                                        (other) =>
+                                          other !== mapping &&
+                                          controlKey(other) ===
+                                            controlKey(mapping),
+                                      )
+                                    }
+                                    onClick={() => editHold(mapping)}
+                                  >
+                                    <Timer />
+                                  </button>
                                   {profile.wheelId && (
                                     <button
                                       type="button"
@@ -1006,6 +1127,38 @@ export function ProfileVirtualMappings({
                                 </span>
                               </span>
                             ))}
+                            {heldBy.map((mapping) => (
+                              <span
+                                className="profile-mapping-held-source"
+                                key={`hold-${mapping.deviceId}-${mapping.physicalButton}-${mapping.modifiers
+                                  .map(
+                                    (modifier) =>
+                                      `${modifier.deviceId}-${modifier.physicalButton}`,
+                                  )
+                                  .join("+")}-${mapping.logicalAction}`}
+                              >
+                                <span className="profile-mapping-source-copy">
+                                  <span>
+                                    {describeControl(mapping, controlLabels)}
+                                  </span>
+                                  <small className="profile-mapping-hold-summary">
+                                    <Timer /> Hold {mapping.hold?.durationMs} ms
+                                    from {mapping.logicalAction}
+                                  </small>
+                                </span>
+                                <span className="profile-mapping-source-actions">
+                                  <button
+                                    type="button"
+                                    aria-label={`Edit hold action for ${mapping.logicalAction}`}
+                                    title="Edit hold action"
+                                    disabled={routingBusy || savingMapping}
+                                    onClick={() => editHold(mapping)}
+                                  >
+                                    <Timer />
+                                  </button>
+                                </span>
+                              </span>
+                            ))}
                           </div>
                           <div className="profile-mapping-assign-actions">
                             <button
@@ -1026,7 +1179,7 @@ export function ProfileVirtualMappings({
                                   <Radio className="spin" /> Press one, or hold
                                   + press…
                                 </>
-                              ) : assigned.length ? (
+                              ) : assigned.length || heldBy.length ? (
                                 "Add control"
                               ) : (
                                 "Bind control"
@@ -1076,6 +1229,119 @@ export function ProfileVirtualMappings({
                 />
               </div>
             </div>
+          </section>
+        </div>
+      )}
+      {holdEditor && (
+        <div
+          className="dialog-backdrop button-hold-backdrop"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setHoldEditor(null);
+          }}
+        >
+          <section
+            className="button-hold-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="button-hold-title"
+          >
+            <header>
+              <span>
+                <Timer />
+                <span>
+                  <small>Advanced control</small>
+                  <h3 id="button-hold-title">Press or hold</h3>
+                </span>
+              </span>
+              <button
+                type="button"
+                className="ghost icon"
+                aria-label="Close hold action editor"
+                onClick={() => setHoldEditor(null)}
+              >
+                <X />
+              </button>
+            </header>
+            <p>
+              A quick press triggers <strong>{holdEditor.logicalAction}</strong>
+              . Holding past the threshold triggers only the action below.
+            </p>
+            <div className="button-hold-fields">
+              <SearchSelect
+                label="Hold action"
+                value={holdAction}
+                options={actions
+                  .map((action) => action.action)
+                  .filter((action) => action !== holdEditor.logicalAction)}
+                allLabel="Choose an action"
+                onChange={setHoldAction}
+              />
+              <label className="button-hold-duration">
+                <span>Hold threshold</span>
+                <div>
+                  <input
+                    type="range"
+                    min={250}
+                    max={3000}
+                    step={50}
+                    value={holdDuration}
+                    onChange={(event) =>
+                      setHoldDuration(Number(event.target.value))
+                    }
+                  />
+                  <input
+                    type="number"
+                    min={250}
+                    max={3000}
+                    step={50}
+                    value={holdDuration}
+                    onChange={(event) =>
+                      setHoldDuration(
+                        Math.max(
+                          250,
+                          Math.min(3000, Number(event.target.value)),
+                        ),
+                      )
+                    }
+                  />
+                  <span>ms</span>
+                </div>
+                <small>
+                  500 ms is a good starting point for actions you do not want to
+                  trigger accidentally.
+                </small>
+              </label>
+            </div>
+            <footer>
+              {holdEditor.hold && (
+                <button
+                  type="button"
+                  className="danger ghost"
+                  disabled={savingMapping}
+                  onClick={() => void saveHold(true)}
+                >
+                  <Trash2 /> Remove hold action
+                </button>
+              )}
+              <span />
+              <button
+                type="button"
+                className="secondary"
+                disabled={savingMapping}
+                onClick={() => setHoldEditor(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={savingMapping || !holdAction}
+                onClick={() => void saveHold()}
+              >
+                <Timer /> Save hold action
+              </button>
+            </footer>
           </section>
         </div>
       )}

@@ -95,6 +95,10 @@ export type VirtualProfileMapping = {
   physicalButton: number;
   modifiers: VirtualButtonModifier[];
   logicalAction: string;
+  hold: {
+    logicalAction: string;
+    durationMs: number;
+  } | null;
 };
 export type VirtualAxisId =
   | "x"
@@ -182,6 +186,7 @@ export type VirtualButtonModifier = {
 export type VirtualButtonCapture = {
   mapping: VirtualProfileMapping;
   conflictingActions: string[];
+  holdConflict: boolean;
 };
 export type CaptureAudioDevice = {
   id: string;
@@ -236,6 +241,7 @@ export type VirtualControlInspection = {
     logicalAction: string;
     virtualButton: number | null;
     systemAction: boolean;
+    activation: "press" | "hold";
   }[];
 };
 export type VirtualMappingImport = {

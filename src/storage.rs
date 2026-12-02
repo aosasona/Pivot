@@ -341,6 +341,14 @@ pub struct VirtualButtonMapping {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modifiers: Vec<VirtualButtonModifier>,
     pub logical_action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<VirtualButtonHold>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VirtualButtonHold {
+    pub logical_action: String,
+    pub duration_ms: u32,
 }
 
 pub fn resolve_virtual_button_mappings<'a>(
@@ -1197,6 +1205,41 @@ impl Store {
         Ok(mapping)
     }
 
+    pub fn configure_profile_virtual_button_hold(
+        &self,
+        profile_id: Uuid,
+        proposed: VirtualButtonMapping,
+    ) -> Result<VirtualProfileMapping> {
+        let profile = self
+            .profiles()?
+            .into_iter()
+            .find(|profile| profile.id == profile_id)
+            .context("That profile no longer exists.")?;
+        let mut mapping = profile.virtual_mapping.unwrap_or_default();
+        let matching_index = mapping
+            .buttons
+            .iter()
+            .position(|entry| {
+                same_virtual_button_control(entry, &proposed)
+                    && entry.logical_action == proposed.logical_action
+            })
+            .context("That physical button mapping no longer exists.")?;
+        if proposed.hold.is_some() {
+            ensure!(
+                mapping
+                    .buttons
+                    .iter()
+                    .filter(|entry| same_virtual_button_control(entry, &proposed))
+                    .count()
+                    == 1,
+                "A hold-enabled control cannot trigger multiple press actions. Remove the other actions or replace the mapping first."
+            );
+        }
+        mapping.buttons[matching_index].hold = proposed.hold;
+        self.set_profile_virtual_mapping(profile_id, Some(mapping.clone()))?;
+        Ok(mapping)
+    }
+
     pub fn assign_wheel_virtual_button(
         &self,
         profile_id: Uuid,
@@ -1391,6 +1434,7 @@ impl Store {
                 physical_button,
                 modifiers: Vec::new(),
                 logical_action: actions.into_iter().next().expect("one action"),
+                hold: None,
             });
             report.added += 1;
         }
@@ -2518,18 +2562,19 @@ impl Store {
             .filter(|profile| profile.workspace_id == active_workspace_id)
             .filter(|profile| {
                 profile.virtual_mapping.as_ref().is_some_and(|mapping| {
-                    mapping
-                        .buttons
-                        .iter()
-                        .any(|entry| entry.logical_action.eq_ignore_ascii_case(logical_action))
-                        || mapping.encoder_groups.iter().any(|group| {
-                            group.modes.iter().any(|mode| {
-                                mode.clockwise_action.eq_ignore_ascii_case(logical_action)
-                                    || mode
-                                        .counterclockwise_action
-                                        .eq_ignore_ascii_case(logical_action)
+                    mapping.buttons.iter().any(|entry| {
+                        entry.logical_action.eq_ignore_ascii_case(logical_action)
+                            || entry.hold.as_ref().is_some_and(|hold| {
+                                hold.logical_action.eq_ignore_ascii_case(logical_action)
                             })
+                    }) || mapping.encoder_groups.iter().any(|group| {
+                        group.modes.iter().any(|mode| {
+                            mode.clockwise_action.eq_ignore_ascii_case(logical_action)
+                                || mode
+                                    .counterclockwise_action
+                                    .eq_ignore_ascii_case(logical_action)
                         })
+                    })
                 })
             })
             .map(|profile| profile.name)
@@ -2577,6 +2622,12 @@ impl Store {
                 for button in &mut mapping.buttons {
                     if button.logical_action.eq_ignore_ascii_case(logical_action) {
                         button.logical_action = replacement.clone();
+                        changed = true;
+                    }
+                    if let Some(hold) = &mut button.hold
+                        && hold.logical_action.eq_ignore_ascii_case(logical_action)
+                    {
+                        hold.logical_action = replacement.clone();
                         changed = true;
                     }
                 }
@@ -3615,6 +3666,7 @@ fn validate_virtual_mapping(
         .map(|entry| entry.logical_action.as_str())
         .collect::<BTreeSet<_>>();
     let mut sources = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut hold_sources = BTreeSet::new();
     let mut occupied_controls = BTreeSet::new();
     for entry in &mapping.buttons {
         validate_virtual_label(&entry.device_id, "Input device ID")?;
@@ -3651,6 +3703,26 @@ fn validate_virtual_mapping(
             entry.physical_button,
             modifiers.into_iter().collect::<Vec<_>>(),
         );
+        if let Some(hold) = &entry.hold {
+            validate_virtual_label(&hold.logical_action, "Hold logical action")?;
+            ensure!(
+                hold.logical_action != entry.logical_action,
+                "Press and hold actions must be different."
+            );
+            ensure!(
+                (250..=3_000).contains(&hold.duration_ms),
+                "Button hold duration must be between 250 and 3000 milliseconds."
+            );
+            ensure!(
+                actions.contains(hold.logical_action.as_str()),
+                "Hold logical action '{}' is missing from the shared virtual layout.",
+                hold.logical_action
+            );
+            ensure!(
+                hold_sources.insert(source.clone()),
+                "A physical button chord cannot define more than one hold action."
+            );
+        }
         let source_actions = sources.entry(source).or_default();
         ensure!(
             source_actions.insert(entry.logical_action.to_lowercase()),
@@ -3664,6 +3736,14 @@ fn validate_virtual_mapping(
             actions.contains(entry.logical_action.as_str()),
             "Logical action '{}' is missing from the shared virtual layout.",
             entry.logical_action
+        );
+    }
+    for source in hold_sources {
+        ensure!(
+            sources
+                .get(&source)
+                .is_some_and(|actions| actions.len() == 1),
+            "A hold-enabled control cannot trigger multiple press actions."
         );
     }
     validate_system_action_bindings(&mapping.system_actions)?;
@@ -3924,6 +4004,10 @@ fn apply_virtual_button_mapping(
     proposed: &VirtualButtonMapping,
     conflict_resolution: VirtualButtonConflictResolution,
 ) -> Result<()> {
+    let same_control_has_hold = mapping
+        .buttons
+        .iter()
+        .any(|entry| same_virtual_button_control(entry, proposed) && entry.hold.is_some());
     let conflicting_actions = mapping
         .buttons
         .iter()
@@ -3931,16 +4015,24 @@ fn apply_virtual_button_mapping(
         .filter(|entry| entry.logical_action != proposed.logical_action)
         .map(|entry| entry.logical_action.clone())
         .collect::<BTreeSet<_>>();
-    if !conflicting_actions.is_empty() {
+    let has_conflicts = !conflicting_actions.is_empty();
+    if has_conflicts {
         ensure!(
             conflict_resolution != VirtualButtonConflictResolution::Reject,
             "That control is already mapped to {}. Choose whether to also trigger or replace the existing mapping.",
             conflicting_actions
-                .into_iter()
+                .iter()
+                .cloned()
                 .collect::<Vec<_>>()
                 .join(", ")
         );
     }
+    ensure!(
+        conflict_resolution != VirtualButtonConflictResolution::AlsoTrigger
+            || !has_conflicts
+            || (!same_control_has_hold && proposed.hold.is_none()),
+        "A hold-enabled control cannot trigger multiple press actions. Replace the existing mapping instead."
+    );
     mapping.buttons.retain(|entry| {
         let same_control = same_virtual_button_control(entry, proposed);
         if conflict_resolution == VirtualButtonConflictResolution::Replace {
@@ -4225,6 +4317,7 @@ mod tests {
                     physical_button: 5,
                     modifiers: Vec::new(),
                     logical_action: "pit_limiter".into(),
+                    hold: None,
                 },
                 VirtualButtonMapping {
                     device_id: "wheel".into(),
@@ -4236,6 +4329,7 @@ mod tests {
                         physical_button: 1,
                     }],
                     logical_action: "recenter_vr".into(),
+                    hold: None,
                 },
             ],
             encoder_groups: Vec::new(),
@@ -4280,6 +4374,7 @@ mod tests {
             physical_button: 5,
             modifiers: Vec::new(),
             logical_action: logical_action.into(),
+            hold: None,
         };
 
         store
@@ -4326,6 +4421,73 @@ mod tests {
     }
 
     #[test]
+    fn stores_and_validates_an_exclusive_button_hold_action() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open_at(temp.path().join("lmukit")).unwrap();
+        let profile = store
+            .import_profile_bytes("GT Neo", br#"{"Input":{}}"#)
+            .unwrap();
+        store.settings.virtual_layout = vec![
+            VirtualLayoutEntry {
+                logical_action: "Ignition".into(),
+                virtual_button: 1,
+            },
+            VirtualLayoutEntry {
+                logical_action: "Starter".into(),
+                virtual_button: 2,
+            },
+        ];
+        let mut mapping = VirtualButtonMapping {
+            device_id: "wheel".into(),
+            device_name: "Test wheel".into(),
+            physical_button: 5,
+            modifiers: Vec::new(),
+            logical_action: "Ignition".into(),
+            hold: None,
+        };
+        store
+            .assign_profile_virtual_button(
+                profile.id,
+                mapping.clone(),
+                VirtualButtonConflictResolution::Reject,
+            )
+            .unwrap();
+
+        mapping.hold = Some(VirtualButtonHold {
+            logical_action: "Starter".into(),
+            duration_ms: 600,
+        });
+        let saved = store
+            .configure_profile_virtual_button_hold(profile.id, mapping.clone())
+            .unwrap();
+        assert_eq!(saved.buttons[0].hold, mapping.hold);
+        assert_eq!(
+            Store::open_at(temp.path().join("lmukit"))
+                .unwrap()
+                .profiles()
+                .unwrap()
+                .into_iter()
+                .find(|entry| entry.id == profile.id)
+                .unwrap()
+                .virtual_mapping
+                .unwrap()
+                .buttons[0]
+                .hold,
+            mapping.hold
+        );
+
+        mapping.hold = Some(VirtualButtonHold {
+            logical_action: "Starter".into(),
+            duration_ms: 100,
+        });
+        assert!(
+            store
+                .configure_profile_virtual_button_hold(profile.id, mapping)
+                .is_err()
+        );
+    }
+
+    #[test]
     fn allows_a_control_to_explicitly_trigger_multiple_actions() {
         let temp = tempfile::tempdir().unwrap();
         let mut store = Store::open_at(temp.path().join("lmukit")).unwrap();
@@ -4352,6 +4514,7 @@ mod tests {
                 physical_button: 4,
             }],
             logical_action: logical_action.into(),
+            hold: None,
         };
 
         store
@@ -4409,6 +4572,7 @@ mod tests {
             physical_button: 12,
             modifiers: Vec::new(),
             logical_action: "FFBHub — Toggle overlay".into(),
+            hold: None,
         };
 
         let (_, count) = store
@@ -5230,6 +5394,7 @@ mod tests {
                             physical_button: 5,
                             modifiers: Vec::new(),
                             logical_action: "pit_limiter".into(),
+                            hold: None,
                         },
                         VirtualButtonMapping {
                             device_id: "simagic-alpha-evo".into(),
@@ -5241,6 +5406,7 @@ mod tests {
                                 physical_button: 4,
                             }],
                             logical_action: "headlights".into(),
+                            hold: None,
                         },
                     ],
                     encoder_groups: vec![VirtualEncoderGroup {
@@ -5293,6 +5459,7 @@ mod tests {
                     physical_button: 5,
                     modifiers: Vec::new(),
                     logical_action: "pit_limiter".into(),
+                    hold: None,
                 },
                 VirtualButtonMapping {
                     device_id: "simagic-alpha-evo".into(),
@@ -5304,6 +5471,7 @@ mod tests {
                         physical_button: 4,
                     }],
                     logical_action: "headlights".into(),
+                    hold: None,
                 },
             ]
         );
@@ -5339,6 +5507,7 @@ mod tests {
                         physical_button: 1,
                         modifiers: Vec::new(),
                         logical_action: "AC Pit Limiter".into(),
+                        hold: None,
                     }],
                     encoder_groups: Vec::new(),
                     system_actions: Vec::new(),
@@ -5434,6 +5603,7 @@ mod tests {
                         physical_button: 7,
                         modifiers: Vec::new(),
                         logical_action: "RaceLab — Toggle overlay".into(),
+                        hold: None,
                     }],
                     encoder_groups: Vec::new(),
                     system_actions: Vec::new(),
@@ -5472,6 +5642,7 @@ mod tests {
                         physical_button: 7,
                         modifiers: Vec::new(),
                         logical_action: "FFBHub — Toggle overlay".into(),
+                        hold: None,
                     }],
                     encoder_groups: vec![VirtualEncoderGroup {
                         name: "Overlay".into(),
@@ -5586,6 +5757,7 @@ mod tests {
                 physical_button: 5,
                 modifiers: Vec::new(),
                 logical_action: "Pit Limiter".into(),
+                hold: None,
             }]
         );
 
@@ -5618,6 +5790,7 @@ mod tests {
                 physical_button: 5,
                 modifiers: Vec::new(),
                 logical_action: "headlights".into(),
+                hold: None,
             }],
             encoder_groups: Vec::new(),
             system_actions: Vec::new(),
@@ -5941,6 +6114,7 @@ mod tests {
                 physical_button: 12,
                 modifiers: Vec::new(),
                 logical_action: "pit_limiter".into(),
+                hold: None,
             }],
             encoder_groups: Vec::new(),
             system_actions: Vec::new(),

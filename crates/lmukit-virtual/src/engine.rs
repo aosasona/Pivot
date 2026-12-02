@@ -573,22 +573,22 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         self.advance_encoder_pulses(now)?;
         self.advance_regular_releases(now)?;
         let mapped = self.profile.references(source);
-        let short_press_actions = (!pressed)
-            .then(|| {
-                self.active_holds
-                    .iter()
-                    .filter(|(input, state)| &input.trigger == source && !state.fired)
-                    .flat_map(|(input, _)| {
-                        self.profile
-                            .actions
-                            .get(input)
-                            .into_iter()
-                            .flatten()
-                            .cloned()
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let short_press_actions = if pressed {
+            Vec::new()
+        } else {
+            self.active_holds
+                .iter()
+                .filter(|(input, state)| &input.trigger == source && !state.fired)
+                .flat_map(|(input, _)| {
+                    self.profile
+                        .actions
+                        .get(input)
+                        .into_iter()
+                        .flatten()
+                        .cloned()
+                })
+                .collect::<Vec<_>>()
+        };
         let changed = if pressed {
             if let Some(count) = competing_modifier_count {
                 self.competing_modifier_counts.insert(source.clone(), count);
@@ -664,6 +664,23 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         self.clear_encoder_pulses();
         self.profile = profile;
         Ok(())
+    }
+
+    /// Drops every held source owned by a disconnected physical device.
+    /// Pending press-or-hold controls are cancelled rather than interpreted as
+    /// short presses because no physical release was observed.
+    pub fn disconnect_physical_device(&mut self, device_id: &str) -> Result<bool> {
+        ensure!(self.connected, "mapping engine is disconnected");
+        let previous_len = self.pressed_sources.len();
+        self.pressed_sources
+            .retain(|source| source.device_id() != device_id);
+        self.competing_modifier_counts
+            .retain(|source, _| source.device_id() != device_id);
+        let changed = previous_len != self.pressed_sources.len();
+        if changed {
+            self.reconcile(Instant::now())?;
+        }
+        Ok(changed)
     }
 
     pub fn disconnect(&mut self) -> Result<()> {
@@ -1097,6 +1114,32 @@ mod tests {
         engine.set_profile(ProfileMapping::default()).unwrap();
 
         assert!(engine.backend().events().is_empty());
+    }
+
+    #[test]
+    fn physical_disconnect_cancels_pending_holds_and_releases_fired_holds() {
+        let source = button("gt-neo", 5);
+        let binding = ProfileBinding::new(source.clone(), [], action("pit_limiter"))
+            .unwrap()
+            .with_hold_action(action("headlights"), Duration::from_millis(500))
+            .unwrap();
+        let mapping = ProfileMapping::from_bindings([binding]).unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        engine.disconnect_physical_device("gt-neo").unwrap();
+        assert!(engine.backend().events().is_empty());
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        engine.tick_at(now + Duration::from_millis(500)).unwrap();
+        engine.disconnect_physical_device("gt-neo").unwrap();
+        engine
+            .tick_at(now + Duration::from_millis(500) + MINIMUM_BUTTON_PRESS_DURATION)
+            .unwrap();
+
+        assert_eq!(engine.backend().events(), [(2, true), (2, false)]);
     }
 
     #[test]
