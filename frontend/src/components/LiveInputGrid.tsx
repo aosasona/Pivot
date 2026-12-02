@@ -1,17 +1,43 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Gamepad2 } from "lucide-react";
+import { Gamepad2, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { LiveInputDevice, LiveInputEvent } from "../models";
+import { findControlLabel } from "../lib/controlLabels";
+import type {
+  LiveInputDevice,
+  LiveInputEvent,
+  WheelControlLabel,
+} from "../models";
 
-export function LiveInputGrid() {
+type SelectedControl = Pick<
+  LiveInputEvent,
+  "deviceId" | "deviceName" | "buttonId"
+>;
+
+export function LiveInputGrid({
+  wheelId,
+  labels,
+  onLabelsChange,
+}: {
+  wheelId: string | null;
+  labels: WheelControlLabel[];
+  onLabelsChange: (labels: WheelControlLabel[]) => void;
+}) {
   const monitorId = useRef(
     Date.now() * 1000 + Math.floor(Math.random() * 1000),
   );
+  const labelsRef = useRef(labels);
   const [devices, setDevices] = useState<LiveInputDevice[]>([]);
   const [pressed, setPressed] = useState<Record<string, number[]>>({});
   const [latest, setLatest] = useState<LiveInputEvent | null>(null);
+  const [selected, setSelected] = useState<SelectedControl | null>(null);
+  const [draftLabel, setDraftLabel] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    labelsRef.current = labels;
+  }, [labels]);
 
   useEffect(() => {
     let mounted = true;
@@ -19,6 +45,16 @@ export function LiveInputGrid() {
       listen<LiveInputEvent>("live-input-event", ({ payload }) => {
         if (!mounted) return;
         setLatest(payload);
+        if (payload.pressed) {
+          setSelected(payload);
+          setDraftLabel(
+            findControlLabel(
+              labelsRef.current,
+              payload.deviceId,
+              payload.buttonId,
+            ) ?? "",
+          );
+        }
         setPressed((current) => {
           const buttons = new Set(current[payload.deviceId] ?? []);
           if (payload.pressed) buttons.add(payload.buttonId);
@@ -57,6 +93,36 @@ export function LiveInputGrid() {
     };
   }, []);
 
+  const selectControl = (control: SelectedControl) => {
+    setSelected(control);
+    setDraftLabel(
+      findControlLabel(labels, control.deviceId, control.buttonId) ?? "",
+    );
+  };
+
+  const saveLabel = async (label: string | null = draftLabel) => {
+    if (!wheelId || !selected) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const next = await invoke<WheelControlLabel[]>(
+        "set_wheel_control_label",
+        {
+          wheelId,
+          deviceId: selected.deviceId,
+          physicalButton: selected.buttonId,
+          label: label?.trim() || null,
+        },
+      );
+      onLabelsChange(next);
+      setDraftLabel(label?.trim() ?? "");
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <aside className="live-input-rail" aria-label="Live controller inputs">
       <header>
@@ -94,32 +160,107 @@ export function LiveInputGrid() {
                   { length: buttonCount },
                   (_, index) => index + 1,
                 ).map((button) => (
-                  <span
+                  <button
+                    type="button"
                     className={[
                       held.has(button) ? "pressed" : "",
                       latest?.deviceId === device.deviceId &&
                       latest.buttonId === button
                         ? "latest"
                         : "",
+                      selected?.deviceId === device.deviceId &&
+                      selected.buttonId === button
+                        ? "selected"
+                        : "",
+                      findControlLabel(labels, device.deviceId, button)
+                        ? "labelled"
+                        : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
                     key={button}
-                    title={`Button ${button}`}
+                    title={
+                      findControlLabel(labels, device.deviceId, button) ??
+                      `Button ${button}`
+                    }
+                    onClick={() =>
+                      selectControl({
+                        deviceId: device.deviceId,
+                        deviceName: device.deviceName,
+                        buttonId: button,
+                      })
+                    }
                   >
                     {button}
-                  </span>
+                  </button>
                 ))}
               </div>
             </section>
           );
         })}
       </div>
+      {selected && (
+        <form
+          className="live-input-label-editor"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveLabel();
+          }}
+        >
+          <label>
+            <span>
+              Name {selected.deviceName} button {selected.buttonId}
+            </span>
+            <input
+              value={draftLabel}
+              maxLength={60}
+              disabled={!wheelId || saving}
+              placeholder={
+                wheelId ? "e.g. Radio encoder" : "Assign a wheel first"
+              }
+              onChange={(event) => setDraftLabel(event.target.value)}
+            />
+          </label>
+          <div>
+            {!!findControlLabel(
+              labels,
+              selected.deviceId,
+              selected.buttonId,
+            ) && (
+              <button
+                type="button"
+                className="ghost compact"
+                disabled={!wheelId || saving}
+                title="Remove this control name"
+                onClick={() => void saveLabel(null)}
+              >
+                <X /> Clear
+              </button>
+            )}
+            <button
+              type="submit"
+              className="primary compact"
+              disabled={!wheelId || saving || !draftLabel.trim()}
+            >
+              <Save /> Save name
+            </button>
+          </div>
+          {!wheelId && (
+            <small>
+              Assign this profile to a wheel before naming controls.
+            </small>
+          )}
+        </form>
+      )}
       {latest && (
         <footer>
           <span className={latest.pressed ? "pressed" : ""} />
           <div>
-            <strong>Button {latest.buttonId}</strong>
+            <strong>
+              {findControlLabel(labels, latest.deviceId, latest.buttonId)
+                ? `${findControlLabel(labels, latest.deviceId, latest.buttonId)} · Button ${latest.buttonId}`
+                : `Button ${latest.buttonId}`}
+            </strong>
             <small>{latest.deviceName}</small>
           </div>
         </footer>

@@ -9,9 +9,9 @@ use lmukit_core::storage::{
     SystemActionBinding, VirtualAnalogAxisMapping, VirtualAxisCalibration, VirtualAxisId,
     VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonMapping, VirtualButtonModifier,
     VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl, VirtualEncoderGroup,
-    VirtualEncoderMode as StoredEncoderMode, VirtualProfileMapping, Wheel, WorkspaceClutchSettings,
-    WorkspaceKind, resolve_virtual_button_mappings, validate_assetto_corsa_root,
-    validate_companion_apps_for_mode,
+    VirtualEncoderMode as StoredEncoderMode, VirtualProfileMapping, Wheel, WheelControlLabel,
+    WorkspaceClutchSettings, WorkspaceKind, resolve_virtual_button_mappings,
+    validate_assetto_corsa_root, validate_companion_apps_for_mode,
 };
 use lmukit_virtual::{
     AxisCalibration, ClutchInput, ClutchMode, ClutchProcessor, EncoderGroup, EncoderMode,
@@ -597,6 +597,10 @@ struct VirtualProfileDefaultSummary {
 #[serde(rename_all = "camelCase")]
 struct VirtualControlInspection {
     control: String,
+    device_id: String,
+    device_name: String,
+    physical_button: u32,
+    modifiers: Vec<VirtualButtonModifierSummary>,
     matches: Vec<VirtualControlInspectionMatch>,
 }
 
@@ -710,6 +714,14 @@ struct WheelSummary {
     name: String,
     has_image: bool,
     profile_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WheelControlLabelSummary {
+    device_id: String,
+    physical_button: u32,
+    label: String,
 }
 
 #[derive(Serialize)]
@@ -2579,7 +2591,21 @@ async fn inspect_virtual_profile_button(
                 })
             }),
     );
-    Ok(VirtualControlInspection { control, matches })
+    Ok(VirtualControlInspection {
+        control,
+        device_id: trigger.device_id,
+        device_name: trigger.device_name,
+        physical_button: trigger.button_id,
+        modifiers: modifiers
+            .into_iter()
+            .map(|modifier| VirtualButtonModifierSummary {
+                device_id: modifier.device_id,
+                device_name: modifier.device_name,
+                physical_button: modifier.button_id,
+            })
+            .collect(),
+        matches,
+    })
 }
 
 #[tauri::command]
@@ -4751,6 +4777,31 @@ fn update_wheel(
 }
 
 #[tauri::command]
+fn wheel_control_labels(
+    wheel_id: Uuid,
+    state: State<'_, AppState>,
+) -> Result<Vec<WheelControlLabelSummary>, String> {
+    let store = state.0.lock().map_err(|error| error.to_string())?;
+    let wheel = store.wheel(wheel_id).map_err(|error| error.to_string())?;
+    Ok(wheel_control_label_summaries(wheel.control_labels))
+}
+
+#[tauri::command]
+fn set_wheel_control_label(
+    wheel_id: Uuid,
+    device_id: String,
+    physical_button: u32,
+    label: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<WheelControlLabelSummary>, String> {
+    let store = state.0.lock().map_err(|error| error.to_string())?;
+    store
+        .set_wheel_control_label(wheel_id, device_id, physical_button, label)
+        .map(wheel_control_label_summaries)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 fn delete_wheel(wheel_id: Uuid, state: State<'_, AppState>) -> Result<(), String> {
     let mut store = state.0.lock().map_err(|error| error.to_string())?;
     store
@@ -5705,6 +5756,17 @@ fn wheel_summary(wheel: Wheel, profiles: &[Profile]) -> WheelSummary {
     }
 }
 
+fn wheel_control_label_summaries(labels: Vec<WheelControlLabel>) -> Vec<WheelControlLabelSummary> {
+    labels
+        .into_iter()
+        .map(|entry| WheelControlLabelSummary {
+            device_id: entry.device_id,
+            physical_button: entry.physical_button,
+            label: entry.label,
+        })
+        .collect()
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -6250,6 +6312,8 @@ pub fn run() {
             remove_profile_wheel_image,
             create_wheel,
             update_wheel,
+            wheel_control_labels,
+            set_wheel_control_label,
             delete_wheel,
             wheel_image,
             save_wheel_library_image,

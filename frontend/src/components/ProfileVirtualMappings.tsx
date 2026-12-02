@@ -14,6 +14,10 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import {
+  describePhysicalControl,
+  findControlLabel,
+} from "../lib/controlLabels";
 import type {
   Profile,
   TemporaryRoutingPauseLease,
@@ -25,6 +29,7 @@ import type {
   VirtualProfileReadiness,
   VirtualRoutingStatus,
   WheelVirtualMapping,
+  WheelControlLabel,
   Workspace,
 } from "../models";
 import { ActionMenu } from "./ActionMenu";
@@ -46,13 +51,25 @@ function searchTokens(value: string) {
     .filter(Boolean);
 }
 
-function describeControl(mapping: VirtualProfileMapping) {
+function describeControl(
+  mapping: VirtualProfileMapping,
+  labels: WheelControlLabel[],
+) {
   return [
-    ...mapping.modifiers.map(
-      (modifier) =>
-        `${modifier.deviceName || "Physical controller"} · Button ${modifier.physicalButton}`,
+    ...mapping.modifiers.map((modifier) =>
+      describePhysicalControl(
+        labels,
+        modifier.deviceId,
+        modifier.deviceName,
+        modifier.physicalButton,
+      ),
     ),
-    `${mapping.deviceName || "Physical controller"} · Button ${mapping.physicalButton}`,
+    describePhysicalControl(
+      labels,
+      mapping.deviceId,
+      mapping.deviceName,
+      mapping.physicalButton,
+    ),
   ].join(" + ");
 }
 
@@ -80,6 +97,7 @@ export function ProfileVirtualMappings({
   const isLmu = workspaceKind === "le_mans_ultimate";
   const [actions, setActions] = useState<VirtualAction[]>([]);
   const [mappings, setMappings] = useState<VirtualProfileMapping[]>([]);
+  const [controlLabels, setControlLabels] = useState<WheelControlLabel[]>([]);
   const [loading, setLoading] = useState(true);
   const [migrating, setMigrating] = useState(false);
   const [learning, setLearning] = useState<string | null>(null);
@@ -122,6 +140,24 @@ export function ProfileVirtualMappings({
   const assignedActions = new Set(
     mappings.map((mapping) => mapping.logicalAction),
   );
+  const inspectionControl = inspection
+    ? [
+        ...inspection.modifiers.map((modifier) =>
+          describePhysicalControl(
+            controlLabels,
+            modifier.deviceId,
+            modifier.deviceName,
+            modifier.physicalButton,
+          ),
+        ),
+        describePhysicalControl(
+          controlLabels,
+          inspection.deviceId,
+          inspection.deviceName,
+          inspection.physicalButton,
+        ),
+      ].join(" + ")
+    : null;
   const queryTokens = searchTokens(query);
   const visibleActions = actions.filter((action) => {
     const assigned = assignedActions.has(action.action);
@@ -137,11 +173,21 @@ export function ProfileVirtualMappings({
           mapping.deviceId,
           `button ${mapping.physicalButton}`,
           `b${mapping.physicalButton}`,
+          findControlLabel(
+            controlLabels,
+            mapping.deviceId,
+            mapping.physicalButton,
+          ) ?? "",
           ...mapping.modifiers.flatMap((modifier) => [
             modifier.deviceName,
             modifier.deviceId,
             `modifier button ${modifier.physicalButton}`,
             `modifier b${modifier.physicalButton}`,
+            findControlLabel(
+              controlLabels,
+              modifier.deviceId,
+              modifier.physicalButton,
+            ) ?? "",
           ]),
         ]),
       ].join(" "),
@@ -155,6 +201,26 @@ export function ProfileVirtualMappings({
         (filter === "unassigned" && !assigned))
     );
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!profile.wheelId) {
+      setControlLabels([]);
+      return;
+    }
+    void invoke<WheelControlLabel[]>("wheel_control_labels", {
+      wheelId: profile.wheelId,
+    })
+      .then((labels) => {
+        if (!cancelled) setControlLabels(labels);
+      })
+      .catch((reason) => {
+        if (!cancelled) setError(String(reason));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.wheelId]);
 
   const withRoutingPaused = async <T,>(operation: () => Promise<T>) => {
     routingPauseCount.current += 1;
@@ -261,7 +327,7 @@ export function ProfileVirtualMappings({
       setInspection(null);
       setConfirmation(null);
       onNotice(
-        `${capture.mapping.logicalAction} mapped to ${describeControl(capture.mapping)}.`,
+        `${capture.mapping.logicalAction} mapped to ${describeControl(capture.mapping, controlLabels)}.`,
       );
     } catch (reason) {
       const message = String(reason);
@@ -286,7 +352,7 @@ export function ProfileVirtualMappings({
         }),
       );
       if (capture.conflictingActions.length) {
-        const control = describeControl(capture.mapping);
+        const control = describeControl(capture.mapping, controlLabels);
         const existing = capture.conflictingActions
           .map((item) => `“${item}”`)
           .join(", ");
@@ -320,7 +386,7 @@ export function ProfileVirtualMappings({
     const wheelName = profile.wheelName ?? "this wheel";
     setConfirmation({
       title: `Use this control in all ${wheelName} profiles?`,
-      description: `${describeControl(mapping)} will trigger “${mapping.logicalAction}” in every ${wheelName} profile in this workspace. Existing profile-specific mappings are preserved; this control may trigger multiple actions where another mapping already uses it.`,
+      description: `${describeControl(mapping, controlLabels)} will trigger “${mapping.logicalAction}” in every ${wheelName} profile in this workspace. Existing profile-specific mappings are preserved; this control may trigger multiple actions where another mapping already uses it.`,
       confirmLabel: "Apply this binding",
       onConfirm: () => {
         setSavingMapping(true);
@@ -336,7 +402,7 @@ export function ProfileVirtualMappings({
             setMappings(result.mappings);
             setConfirmation(null);
             onNotice(
-              `${mapping.logicalAction} now uses ${describeControl(mapping)} across ${result.profileCount} ${wheelName} profile${result.profileCount === 1 ? "" : "s"}.`,
+              `${mapping.logicalAction} now uses ${describeControl(mapping, controlLabels)} across ${result.profileCount} ${wheelName} profile${result.profileCount === 1 ? "" : "s"}.`,
             );
           })
           .catch((reason) => {
@@ -374,8 +440,30 @@ export function ProfileVirtualMappings({
       setInspection(result);
       onNotice(
         result.matches.length
-          ? `${result.control} maps to ${result.matches.map((match) => match.logicalAction).join(", ")}.`
-          : `${result.control} is not mapped in this profile.`,
+          ? `${[
+              ...result.modifiers.map((modifier) =>
+                describePhysicalControl(
+                  controlLabels,
+                  modifier.deviceId,
+                  modifier.deviceName,
+                  modifier.physicalButton,
+                ),
+              ),
+              describePhysicalControl(
+                controlLabels,
+                result.deviceId,
+                result.deviceName,
+                result.physicalButton,
+              ),
+            ].join(
+              " + ",
+            )} maps to ${result.matches.map((match) => match.logicalAction).join(", ")}.`
+          : `${describePhysicalControl(
+              controlLabels,
+              result.deviceId,
+              result.deviceName,
+              result.physicalButton,
+            )} is not mapped in this profile.`,
       );
     } catch (reason) {
       const message = String(reason);
@@ -684,6 +772,7 @@ export function ProfileVirtualMappings({
                   busy={busy}
                   withRoutingPaused={withRoutingPaused}
                   onNotice={onNotice}
+                  controlLabels={controlLabels}
                 />
               </nav>
             )}
@@ -724,6 +813,7 @@ export function ProfileVirtualMappings({
                 withRoutingPaused={withRoutingPaused}
                 onNotice={onNotice}
                 onCountChange={setSystemActionCount}
+                controlLabels={controlLabels}
               />
             </div>
 
@@ -806,6 +896,7 @@ export function ProfileVirtualMappings({
                     busy={busy}
                     withRoutingPaused={withRoutingPaused}
                     onNotice={onNotice}
+                    controlLabels={controlLabels}
                   />
                 )}
               </div>
@@ -816,7 +907,7 @@ export function ProfileVirtualMappings({
                     <div className="profile-control-inspection">
                       <Crosshair />
                       <span>
-                        <strong>{inspection.control}</strong>
+                        <strong>{inspectionControl}</strong>
                         <small>
                           {inspection.matches.length
                             ? inspection.matches
@@ -874,13 +965,21 @@ export function ProfileVirtualMappings({
                                     className="profile-mapping-modifier"
                                     key={`${modifier.deviceId}-${modifier.physicalButton}`}
                                   >
-                                    {modifier.deviceName ||
-                                      "Physical controller"}{" "}
-                                    · Button {modifier.physicalButton} +
+                                    {describePhysicalControl(
+                                      controlLabels,
+                                      modifier.deviceId,
+                                      modifier.deviceName,
+                                      modifier.physicalButton,
+                                    )}{" "}
+                                    +
                                   </span>
                                 ))}
-                                {mapping.deviceName || "Physical controller"} ·
-                                Button {mapping.physicalButton}
+                                {describePhysicalControl(
+                                  controlLabels,
+                                  mapping.deviceId,
+                                  mapping.deviceName,
+                                  mapping.physicalButton,
+                                )}
                                 <span className="profile-mapping-source-actions">
                                   {profile.wheelId && (
                                     <button
@@ -970,7 +1069,11 @@ export function ProfileVirtualMappings({
                     ) : null}
                   </footer>
                 </div>
-                <LiveInputGrid />
+                <LiveInputGrid
+                  wheelId={profile.wheelId}
+                  labels={controlLabels}
+                  onLabelsChange={setControlLabels}
+                />
               </div>
             </div>
           </section>

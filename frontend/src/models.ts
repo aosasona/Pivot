@@ -24,6 +24,12 @@ export type Wheel = {
   profileCount: number;
 };
 
+export type WheelControlLabel = {
+  deviceId: string;
+  physicalButton: number;
+  label: string;
+};
+
 export type Workspace = {
   id: string;
   name: string;
@@ -222,6 +228,10 @@ export type PhysicalControlCapture = Omit<
 >;
 export type VirtualControlInspection = {
   control: string;
+  deviceId: string;
+  deviceName: string;
+  physicalButton: number;
+  modifiers: VirtualButtonModifier[];
   matches: {
     logicalAction: string;
     virtualButton: number | null;

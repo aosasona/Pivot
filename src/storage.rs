@@ -405,6 +405,15 @@ pub struct Wheel {
     pub name: String,
     #[serde(default)]
     pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub control_labels: Vec<WheelControlLabel>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WheelControlLabel {
+    pub device_id: String,
+    pub physical_button: u32,
+    pub label: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1826,7 +1835,9 @@ impl Store {
         for entry in fs::read_dir(self.root.join("wheels"))? {
             let path = entry?.path().join("wheel.json");
             if path.is_file() {
-                wheels.push(serde_json::from_slice(&fs::read(path)?)?);
+                let wheel: Wheel = serde_json::from_slice(&fs::read(path)?)?;
+                validate_wheel(&wheel)?;
+                wheels.push(wheel);
             }
         }
         wheels.sort_by_key(|wheel| {
@@ -1853,6 +1864,7 @@ impl Store {
             brand,
             name,
             image: None,
+            control_labels: Vec::new(),
         };
         self.save_wheel(&wheel)?;
         Ok(wheel)
@@ -1923,6 +1935,52 @@ impl Store {
             .into_iter()
             .find(|wheel| wheel.id == id)
             .context("That wheel no longer exists.")
+    }
+
+    pub fn set_wheel_control_label(
+        &self,
+        id: Uuid,
+        device_id: String,
+        physical_button: u32,
+        label: Option<String>,
+    ) -> Result<Vec<WheelControlLabel>> {
+        let device_id = device_id.trim();
+        validate_virtual_label(device_id, "Input device ID")?;
+        ensure!(
+            physical_button > 0,
+            "Physical button IDs must be greater than zero."
+        );
+        let label = label
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        if let Some(label) = &label {
+            ensure!(
+                label.chars().count() <= 60,
+                "Control labels must be 60 characters or shorter."
+            );
+        }
+        let mut wheel = self.wheel(id)?;
+        wheel.control_labels.retain(|entry| {
+            !(entry.device_id == device_id && entry.physical_button == physical_button)
+        });
+        if let Some(label) = label {
+            ensure!(
+                wheel.control_labels.len() < 256,
+                "A wheel cannot have more than 256 labelled controls."
+            );
+            wheel.control_labels.push(WheelControlLabel {
+                device_id: device_id.to_owned(),
+                physical_button,
+                label,
+            });
+        }
+        wheel.control_labels.sort_by(|left, right| {
+            left.device_id
+                .cmp(&right.device_id)
+                .then(left.physical_button.cmp(&right.physical_button))
+        });
+        self.save_wheel(&wheel)?;
+        Ok(wheel.control_labels)
     }
 
     pub fn save_wheel_image(&self, wheel: &mut Wheel, bytes: &[u8]) -> Result<()> {
@@ -3220,6 +3278,8 @@ fn validate_portable_payloads(files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
                     wheel.id == directory_id,
                     "Wheel metadata '{name}' does not match its folder."
                 );
+                validate_wheel(&wheel)
+                    .with_context(|| format!("Wheel metadata '{name}' is invalid."))?;
             }
             ("wheels", filename) if filename.starts_with("wheel-image.") => {
                 validate_image_bytes(bytes)
@@ -3903,6 +3963,34 @@ fn validate_virtual_label(value: &str, label: &str) -> Result<()> {
     Ok(())
 }
 
+fn validate_wheel(wheel: &Wheel) -> Result<()> {
+    ensure!(
+        wheel.control_labels.len() <= 256,
+        "A wheel cannot have more than 256 labelled controls."
+    );
+    let mut controls = BTreeSet::new();
+    for entry in &wheel.control_labels {
+        validate_virtual_label(&entry.device_id, "Input device ID")?;
+        ensure!(
+            entry.physical_button > 0,
+            "Physical button IDs must be greater than zero."
+        );
+        ensure!(
+            !entry.label.trim().is_empty() && entry.label == entry.label.trim(),
+            "Control labels must not be empty or have outer spaces."
+        );
+        ensure!(
+            entry.label.chars().count() <= 60,
+            "Control labels must be 60 characters or shorter."
+        );
+        ensure!(
+            controls.insert((entry.device_id.as_str(), entry.physical_button)),
+            "A wheel cannot label the same physical control more than once."
+        );
+    }
+    Ok(())
+}
+
 fn normalize_tags(tags: Vec<String>) -> Result<Vec<String>> {
     let mut normalized = Vec::new();
     for tag in tags {
@@ -4581,6 +4669,68 @@ mod tests {
         assert_eq!(store.wheel(wheel.id).unwrap().name, "GT Neo");
         assert_eq!(saved.class_tags, ["GT3", "Hypercar"]);
         assert_eq!(saved.custom_tags, ["Formula"]);
+    }
+
+    #[test]
+    fn stores_shared_wheel_control_labels_and_reads_older_wheels() {
+        let older: Wheel = serde_json::from_str(&format!(
+            r#"{{"id":"{}","brand":"Simagic","name":"GT Neo","image":null}}"#,
+            Uuid::new_v4()
+        ))
+        .unwrap();
+        assert!(older.control_labels.is_empty());
+
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open_at(temp.path().join("lmukit")).unwrap();
+        let wheel = store
+            .create_wheel(Some("Simagic".into()), "GT Neo".into())
+            .unwrap();
+
+        let labels = store
+            .set_wheel_control_label(
+                wheel.id,
+                "hid:1234:5678".into(),
+                43,
+                Some("  Red thumb encoder  ".into()),
+            )
+            .unwrap();
+        assert_eq!(
+            labels,
+            [WheelControlLabel {
+                device_id: "hid:1234:5678".into(),
+                physical_button: 43,
+                label: "Red thumb encoder".into(),
+            }]
+        );
+        assert_eq!(store.wheel(wheel.id).unwrap().control_labels, labels);
+
+        let labels = store
+            .set_wheel_control_label(wheel.id, "hid:1234:5678".into(), 43, None)
+            .unwrap();
+        assert!(labels.is_empty());
+    }
+
+    #[test]
+    fn rejects_invalid_wheel_control_labels() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open_at(temp.path().join("lmukit")).unwrap();
+        let wheel = store.create_wheel(None, "Test wheel".into()).unwrap();
+
+        assert!(
+            store
+                .set_wheel_control_label(
+                    wheel.id,
+                    "hid:1234:5678".into(),
+                    0,
+                    Some("Invalid".into())
+                )
+                .is_err()
+        );
+        assert!(
+            store
+                .set_wheel_control_label(wheel.id, "hid:1234:5678".into(), 1, Some("x".repeat(61)))
+                .is_err()
+        );
     }
 
     #[test]

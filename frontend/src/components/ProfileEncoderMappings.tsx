@@ -15,12 +15,14 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { describePhysicalControl } from "../lib/controlLabels";
 import type {
   Profile,
   VirtualAction,
   VirtualEncoderControl,
   VirtualEncoderGroup,
   VirtualProfileMapping,
+  WheelControlLabel,
 } from "../models";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
@@ -44,9 +46,17 @@ const newEncoder = (actions: VirtualAction[]): VirtualEncoderGroup => ({
     },
   ],
 });
-const controlLabel = (control: VirtualEncoderControl | null) =>
+const controlLabel = (
+  control: VirtualEncoderControl | null,
+  labels: WheelControlLabel[],
+) =>
   control?.physicalButton
-    ? `${control.deviceName || "Controller"} · Button ${control.physicalButton}`
+    ? describePhysicalControl(
+        labels,
+        control.deviceId,
+        control.deviceName,
+        control.physicalButton,
+      )
     : "Waiting for a control";
 
 const searchTokens = (value: string) =>
@@ -144,11 +154,13 @@ export function ProfileEncoderMappings({
   busy,
   withRoutingPaused,
   onNotice,
+  controlLabels,
 }: {
   profile: Profile;
   busy: boolean;
   withRoutingPaused: <T>(operation: () => Promise<T>) => Promise<T>;
   onNotice: (message: string) => void;
+  controlLabels: WheelControlLabel[];
 }) {
   const [open, setOpen] = useState(false);
   const [actions, setActions] = useState<VirtualAction[]>([]);
@@ -416,6 +428,7 @@ export function ProfileEncoderMappings({
                       onNext={() => beginStep("decrease", "counterclockwise")}
                       nextLabel="Next"
                       warning={conflicts.byControl.clockwise[0]}
+                      controlLabels={controlLabels}
                     />
                   )}
                   {step === "decrease" && (
@@ -430,6 +443,7 @@ export function ProfileEncoderMappings({
                       onNext={() => setStep("actions")}
                       nextLabel="Done"
                       warning={conflicts.byControl.counterclockwise[0]}
+                      controlLabels={controlLabels}
                     />
                   )}
                   {step === "modeButton" && (
@@ -447,6 +461,7 @@ export function ProfileEncoderMappings({
                       onNext={() => setStep("actions")}
                       nextLabel="Done"
                       warning={conflicts.byControl.cycle[0]}
+                      controlLabels={controlLabels}
                     />
                   )}
                   {step === "actions" && (
@@ -472,16 +487,16 @@ export function ProfileEncoderMappings({
                       <div className="encoder-capture-summary">
                         <span>
                           <b>Increase</b>
-                          {controlLabel(draft.clockwise)}
+                          {controlLabel(draft.clockwise, controlLabels)}
                         </span>
                         <span>
                           <b>Decrease</b>
-                          {controlLabel(draft.counterclockwise)}
+                          {controlLabel(draft.counterclockwise, controlLabels)}
                         </span>
                         {draft.cycle && (
                           <span>
                             <b>Change mode</b>
-                            {controlLabel(draft.cycle)}
+                            {controlLabel(draft.cycle, controlLabels)}
                           </span>
                         )}
                       </div>
@@ -735,6 +750,7 @@ function CaptureStep({
   onNext,
   nextLabel,
   warning,
+  controlLabels,
 }: {
   title: string;
   description: string;
@@ -746,6 +762,7 @@ function CaptureStep({
   onNext: () => void;
   nextLabel: "Next" | "Done";
   warning?: string;
+  controlLabels: WheelControlLabel[];
 }) {
   const captured = Boolean(control?.physicalButton);
   return (
@@ -772,7 +789,9 @@ function CaptureStep({
                 : "Ready to capture"}
           </strong>
           <small>
-            {capturing ? "Move the encoder once" : controlLabel(control)}
+            {capturing
+              ? "Move the encoder once"
+              : controlLabel(control, controlLabels)}
           </small>
         </span>
       </div>

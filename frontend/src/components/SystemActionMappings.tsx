@@ -2,20 +2,35 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AppWindow, Mic, Radio, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { describePhysicalControl } from "../lib/controlLabels";
 import type {
   CaptureAudioDevice,
   PlaybackApplication,
   PhysicalControlCapture,
   SystemActionBinding,
+  WheelControlLabel,
 } from "../models";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
 
-function controlLabel(binding: PhysicalControlCapture) {
+function controlLabel(
+  binding: PhysicalControlCapture,
+  labels: WheelControlLabel[],
+) {
   return [
-    ...binding.modifiers.map(
-      (item) => `${item.deviceName || "Controller"} B${item.physicalButton}`,
+    ...binding.modifiers.map((item) =>
+      describePhysicalControl(
+        labels,
+        item.deviceId,
+        item.deviceName,
+        item.physicalButton,
+      ),
     ),
-    `${binding.deviceName || "Controller"} B${binding.physicalButton}`,
+    describePhysicalControl(
+      labels,
+      binding.deviceId,
+      binding.deviceName,
+      binding.physicalButton,
+    ),
   ].join(" + ");
 }
 
@@ -42,12 +57,14 @@ export function SystemActionMappings({
   withRoutingPaused,
   onNotice,
   onCountChange,
+  controlLabels,
 }: {
   profileId: string;
   disabled: boolean;
   withRoutingPaused: <T>(operation: () => Promise<T>) => Promise<T>;
   onNotice: (message: string) => void;
   onCountChange?: (count: number) => void;
+  controlLabels: WheelControlLabel[];
 }) {
   const [bindings, setBindings] = useState<SystemActionBinding[]>([]);
   const [devices, setDevices] = useState<CaptureAudioDevice[]>([]);
@@ -134,7 +151,9 @@ export function SystemActionMappings({
         invoke<PhysicalControlCapture>("capture_system_action_control"),
       );
       setCapture(result);
-      onNotice(`Captured ${controlLabel(result)} for a system action.`);
+      onNotice(
+        `Captured ${controlLabel(result, controlLabels)} for a system action.`,
+      );
     } catch (reason) {
       if (!String(reason).toLowerCase().includes("cancelled"))
         setError(String(reason));
@@ -236,7 +255,7 @@ export function SystemActionMappings({
   const requestRemove = (binding: SystemActionBinding) => {
     setConfirmation({
       title: "Remove system action binding?",
-      description: `${operationLabel(binding)} for ${targetLabel(binding)} will no longer be triggered by ${controlLabel(binding)}${binding.scope === "global" ? " anywhere in Pivot" : " in this profile"}.`,
+      description: `${operationLabel(binding)} for ${targetLabel(binding)} will no longer be triggered by ${controlLabel(binding, controlLabels)}${binding.scope === "global" ? " anywhere in Pivot" : " in this profile"}.`,
       confirmLabel: "Remove binding",
       danger: true,
       onConfirm: () => void remove(binding),
@@ -332,7 +351,7 @@ export function SystemActionMappings({
         <div className="system-action-form">
           <label className="system-action-input-field">
             <span>Input</span>
-            <strong>{controlLabel(capture)}</strong>
+            <strong>{controlLabel(capture, controlLabels)}</strong>
           </label>
           <label>
             <span>System action</span>
@@ -511,7 +530,8 @@ export function SystemActionMappings({
                 <span>
                   <strong>{operationLabel(binding)}</strong>
                   <small>
-                    {targetLabel(binding)} · {controlLabel(binding)} ·{" "}
+                    {targetLabel(binding)} ·{" "}
+                    {controlLabel(binding, controlLabels)} ·{" "}
                     {binding.scope === "global" ? "Global" : "This profile"}
                     {binding.actionType === "application_volume" &&
                     playbackApplication
