@@ -568,8 +568,9 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         now: Instant,
     ) -> Result<ButtonResolution> {
         ensure!(self.connected, "mapping engine is disconnected");
-        self.advance_holds(now);
-        self.reconcile(now)?;
+        if self.advance_holds(now) {
+            self.reconcile(now, None)?;
+        }
         self.advance_encoder_pulses(now)?;
         self.advance_regular_releases(now)?;
         let mapped = self.profile.references(source);
@@ -612,18 +613,18 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
                     .layout
                     .button_for(&action)
                     .expect("encoder mappings are validated against the layout");
-                self.queue_encoder_pulse(button, now)?;
+                self.queue_output_pulse(button, now)?;
             }
         }
         if changed {
-            self.reconcile(now)?;
+            self.reconcile(now, pressed.then_some(source))?;
         }
         for action in short_press_actions {
             let button = self
                 .layout
                 .button_for(&action)
                 .expect("profile mappings are validated against the layout");
-            self.queue_encoder_pulse(button, now)?;
+            self.queue_output_pulse(button, now)?;
         }
         Ok(ButtonResolution {
             mapped,
@@ -643,8 +644,9 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
 
     fn tick_at(&mut self, now: Instant) -> Result<()> {
         ensure!(self.connected, "mapping engine is disconnected");
-        self.advance_holds(now);
-        self.reconcile(now)?;
+        if self.advance_holds(now) {
+            self.reconcile(now, None)?;
+        }
         self.advance_encoder_pulses(now)?;
         self.advance_regular_releases(now)
     }
@@ -678,7 +680,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
             .retain(|source, _| source.device_id() != device_id);
         let changed = previous_len != self.pressed_sources.len();
         if changed {
-            self.reconcile(Instant::now())?;
+            self.reconcile(Instant::now(), None)?;
         }
         Ok(changed)
     }
@@ -714,7 +716,11 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
             .collect()
     }
 
-    fn reconcile(&mut self, now: Instant) -> Result<()> {
+    fn reconcile(
+        &mut self,
+        now: Instant,
+        newly_pressed_trigger: Option<&PhysicalButton>,
+    ) -> Result<()> {
         let selected_bindings = self
             .profile
             .active_bindings(&self.pressed_sources)
@@ -728,7 +734,9 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         self.active_holds
             .retain(|input, _| selected_bindings.contains_key(input));
         for input in selected_bindings.keys() {
-            if self.profile.holds.contains_key(input) {
+            if self.profile.holds.contains_key(input)
+                && newly_pressed_trigger == Some(&input.trigger)
+            {
                 self.active_holds
                     .entry(input.clone())
                     .or_insert(ActiveHold {
@@ -748,6 +756,7 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
                         BTreeSet::from([hold.action.clone()])
                     }
                     (Some(_), Some(_)) => BTreeSet::new(),
+                    (Some(_), None) => BTreeSet::new(),
                     _ => actions,
                 };
                 let buttons = actions
@@ -816,15 +825,18 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         Ok(())
     }
 
-    fn advance_holds(&mut self, now: Instant) {
+    fn advance_holds(&mut self, now: Instant) -> bool {
+        let mut changed = false;
         for (input, state) in &mut self.active_holds {
             if !state.fired
                 && let Some(hold) = self.profile.holds.get(input)
                 && now.saturating_duration_since(state.started_at) >= hold.duration
             {
                 state.fired = true;
+                changed = true;
             }
         }
+        changed
     }
 
     fn advance_regular_releases(&mut self, now: Instant) -> Result<()> {
@@ -851,10 +863,10 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         Ok(())
     }
 
-    fn queue_encoder_pulse(&mut self, button: u32, now: Instant) -> Result<()> {
+    fn queue_output_pulse(&mut self, button: u32, now: Instant) -> Result<()> {
         ensure!(
             self.queued_encoder_pulses.len() < MAX_QUEUED_ENCODER_PULSES,
-            "encoder pulse queue is full; turn the encoder more slowly"
+            "virtual button pulse queue is full; release controls more slowly"
         );
         self.queued_encoder_pulses.push_back(button);
         self.advance_encoder_pulses(now)
@@ -1114,6 +1126,53 @@ mod tests {
         engine.set_profile(ProfileMapping::default()).unwrap();
 
         assert!(engine.backend().events().is_empty());
+    }
+
+    #[test]
+    fn modifier_changes_do_not_start_a_hold_without_a_new_trigger_press() {
+        let source = button("gt-neo", 5);
+        let modifier = button("gt-neo", 4);
+        let base = ProfileBinding::new(source.clone(), [], action("pit_limiter"))
+            .unwrap()
+            .with_hold_action(action("headlights"), Duration::from_millis(500))
+            .unwrap();
+        let modified =
+            ProfileBinding::new(source.clone(), [modifier.clone()], action("pit_limiter"))
+                .unwrap()
+                .with_hold_action(action("headlights"), Duration::from_millis(500))
+                .unwrap();
+        let mapping = ProfileMapping::from_bindings([base, modified]).unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        engine
+            .handle_button_at(&modifier, true, now + Duration::from_millis(100))
+            .unwrap();
+        engine
+            .handle_button_at(&modifier, false, now + Duration::from_millis(200))
+            .unwrap();
+        engine
+            .handle_button_at(&source, false, now + Duration::from_millis(300))
+            .unwrap();
+        assert!(engine.backend().events().is_empty());
+
+        let second_press = now + Duration::from_secs(1);
+        engine
+            .handle_button_at(&modifier, true, second_press)
+            .unwrap();
+        engine
+            .handle_button_at(&source, true, second_press)
+            .unwrap();
+        engine
+            .tick_at(second_press + Duration::from_millis(500))
+            .unwrap();
+        engine
+            .handle_button_at(&source, false, second_press + Duration::from_millis(600))
+            .unwrap();
+
+        assert_eq!(engine.backend().events(), [(2, true), (2, false)]);
     }
 
     #[test]

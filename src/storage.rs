@@ -2070,6 +2070,7 @@ impl Store {
     }
 
     fn save_wheel(&self, wheel: &Wheel) -> Result<()> {
+        validate_wheel(wheel)?;
         fs::create_dir_all(self.wheel_dir(wheel.id))?;
         write_json(&self.wheel_dir(wheel.id).join("wheel.json"), wheel)
             .context("could not save wheel metadata")
@@ -4004,14 +4005,25 @@ fn apply_virtual_button_mapping(
     proposed: &VirtualButtonMapping,
     conflict_resolution: VirtualButtonConflictResolution,
 ) -> Result<()> {
+    let mut proposed = proposed.clone();
+    if proposed.hold.is_none() {
+        proposed.hold = mapping
+            .buttons
+            .iter()
+            .find(|entry| {
+                same_virtual_button_control(entry, &proposed)
+                    && entry.logical_action == proposed.logical_action
+            })
+            .and_then(|entry| entry.hold.clone());
+    }
     let same_control_has_hold = mapping
         .buttons
         .iter()
-        .any(|entry| same_virtual_button_control(entry, proposed) && entry.hold.is_some());
+        .any(|entry| same_virtual_button_control(entry, &proposed) && entry.hold.is_some());
     let conflicting_actions = mapping
         .buttons
         .iter()
-        .filter(|entry| same_virtual_button_control(entry, proposed))
+        .filter(|entry| same_virtual_button_control(entry, &proposed))
         .filter(|entry| entry.logical_action != proposed.logical_action)
         .map(|entry| entry.logical_action.clone())
         .collect::<BTreeSet<_>>();
@@ -4034,14 +4046,14 @@ fn apply_virtual_button_mapping(
         "A hold-enabled control cannot trigger multiple press actions. Replace the existing mapping instead."
     );
     mapping.buttons.retain(|entry| {
-        let same_control = same_virtual_button_control(entry, proposed);
+        let same_control = same_virtual_button_control(entry, &proposed);
         if conflict_resolution == VirtualButtonConflictResolution::Replace {
             !same_control
         } else {
             !(same_control && entry.logical_action == proposed.logical_action)
         }
     });
-    mapping.buttons.push(proposed.clone());
+    mapping.buttons.push(proposed);
     Ok(())
 }
 
@@ -4461,6 +4473,17 @@ mod tests {
             .configure_profile_virtual_button_hold(profile.id, mapping.clone())
             .unwrap();
         assert_eq!(saved.buttons[0].hold, mapping.hold);
+        let recaptured = store
+            .assign_profile_virtual_button(
+                profile.id,
+                VirtualButtonMapping {
+                    hold: None,
+                    ..mapping.clone()
+                },
+                VirtualButtonConflictResolution::Reject,
+            )
+            .unwrap();
+        assert_eq!(recaptured.buttons[0].hold, mapping.hold);
         assert_eq!(
             Store::open_at(temp.path().join("lmukit"))
                 .unwrap()
