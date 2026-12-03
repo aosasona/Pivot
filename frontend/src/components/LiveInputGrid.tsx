@@ -40,6 +40,11 @@ export function LiveInputGrid({
   }, [labels]);
 
   useEffect(() => {
+    setSelected(null);
+    setDraftLabel("");
+  }, [wheelId]);
+
+  useEffect(() => {
     let mounted = true;
     const subscriptions = Promise.all([
       listen<LiveInputEvent>("live-input-event", ({ payload }) => {

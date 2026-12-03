@@ -226,8 +226,8 @@ export function ProfileVirtualMappings({
 
   useEffect(() => {
     let cancelled = false;
+    setControlLabels([]);
     if (!profile.wheelId) {
-      setControlLabels([]);
       return;
     }
     void invoke<WheelControlLabel[]>("wheel_control_labels", {
@@ -278,6 +278,7 @@ export function ProfileVirtualMappings({
     setError(null);
     setInspection(null);
     setTesting(false);
+    setHoldEditor(null);
     setConfirmation(null);
     void Promise.all([
       invoke<VirtualAction[]>("saved_virtual_layout"),
@@ -315,10 +316,14 @@ export function ProfileVirtualMappings({
   }, []);
 
   useEffect(() => {
-    if (!editorOpen || presentation === "workspace") return;
+    if (!holdEditor && (!editorOpen || presentation === "workspace")) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
+      if (holdEditor) {
+        if (!savingMapping) setHoldEditor(null);
+        return;
+      }
       if (confirmation) {
         if (!savingMapping) setConfirmation(null);
         return;
@@ -514,6 +519,7 @@ export function ProfileVirtualMappings({
     if (learning || testing) await invoke("cancel_binding_lookup");
     setLearning(null);
     setTesting(false);
+    setHoldEditor(null);
     setConfirmation(null);
     onEditorOpenChange?.(false);
   };
@@ -1237,7 +1243,8 @@ export function ProfileVirtualMappings({
           className="dialog-backdrop button-hold-backdrop"
           role="presentation"
           onPointerDown={(event) => {
-            if (event.target === event.currentTarget) setHoldEditor(null);
+            if (event.target === event.currentTarget && !savingMapping)
+              setHoldEditor(null);
           }}
         >
           <section
@@ -1258,6 +1265,7 @@ export function ProfileVirtualMappings({
                 type="button"
                 className="ghost icon"
                 aria-label="Close hold action editor"
+                disabled={savingMapping}
                 onClick={() => setHoldEditor(null)}
               >
                 <X />
