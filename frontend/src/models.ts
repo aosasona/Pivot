@@ -98,6 +98,7 @@ export type VirtualProfileMapping = {
   hold: {
     logicalAction: string;
     durationMs: number;
+    holdOnly: boolean;
   } | null;
 };
 export type VirtualAxisId =

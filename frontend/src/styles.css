@@ -6361,6 +6361,25 @@ textarea,
 .button-hold-dialog > p strong {
   color: #e7eee9;
 }
+.button-hold-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 18px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  background: #10110f;
+}
+.button-hold-mode button {
+  min-height: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.button-hold-mode button.active {
+  background: color-mix(in srgb, var(--teal) 14%, #181a16);
+  color: var(--teal);
+}
 .button-hold-fields {
   display: grid;
   gap: 18px;

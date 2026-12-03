@@ -122,6 +122,7 @@ pub struct ProfileBinding {
 struct HoldAction {
     action: LogicalAction,
     duration: Duration,
+    hold_only: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -226,7 +227,22 @@ impl ProfileBinding {
             action != self.action,
             "press and hold actions must be different"
         );
-        self.hold = Some(HoldAction { action, duration });
+        self.hold = Some(HoldAction {
+            action,
+            duration,
+            hold_only: false,
+        });
+        Ok(self)
+    }
+
+    /// Ignores a short tap and activates this binding only after the threshold.
+    pub fn with_hold_only(mut self, duration: Duration) -> Result<Self> {
+        ensure!(!duration.is_zero(), "button hold duration must be positive");
+        self.hold = Some(HoldAction {
+            action: self.action.clone(),
+            duration,
+            hold_only: true,
+        });
         Ok(self)
     }
 }
@@ -579,7 +595,15 @@ impl<B: VirtualInputBackend> MappingEngine<B> {
         } else {
             self.active_holds
                 .iter()
-                .filter(|(input, state)| &input.trigger == source && !state.fired)
+                .filter(|(input, state)| {
+                    &input.trigger == source
+                        && !state.fired
+                        && !self
+                            .profile
+                            .holds
+                            .get(input)
+                            .is_some_and(|hold| hold.hold_only)
+                })
                 .flat_map(|(input, _)| {
                     self.profile
                         .actions
@@ -1108,6 +1132,38 @@ mod tests {
             .unwrap();
 
         assert_eq!(engine.backend().events(), [(2, true), (2, false)]);
+    }
+
+    #[test]
+    fn hold_only_ignores_taps_and_holds_the_action_after_the_threshold() {
+        let source = button("gt-neo", 5);
+        let binding = ProfileBinding::new(source.clone(), [], action("pit_limiter"))
+            .unwrap()
+            .with_hold_only(Duration::from_millis(500))
+            .unwrap();
+        let mapping = ProfileMapping::from_bindings([binding]).unwrap();
+        let mut engine =
+            MappingEngine::connect(MockVirtualBackend::new(8), layout(), mapping).unwrap();
+        let now = Instant::now();
+
+        engine.handle_button_at(&source, true, now).unwrap();
+        engine
+            .handle_button_at(&source, false, now + Duration::from_millis(200))
+            .unwrap();
+        assert!(engine.backend().events().is_empty());
+
+        let second_press = now + Duration::from_secs(1);
+        engine
+            .handle_button_at(&source, true, second_press)
+            .unwrap();
+        engine
+            .tick_at(second_press + Duration::from_millis(500))
+            .unwrap();
+        assert_eq!(engine.backend().events(), [(1, true)]);
+        engine
+            .handle_button_at(&source, false, second_press + Duration::from_millis(700))
+            .unwrap();
+        assert_eq!(engine.backend().events(), [(1, true), (1, false)]);
     }
 
     #[test]

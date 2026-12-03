@@ -349,6 +349,8 @@ pub struct VirtualButtonMapping {
 pub struct VirtualButtonHold {
     pub logical_action: String,
     pub duration_ms: u32,
+    #[serde(default)]
+    pub hold_only: bool,
 }
 
 pub fn resolve_virtual_button_mappings<'a>(
@@ -3706,10 +3708,17 @@ fn validate_virtual_mapping(
         );
         if let Some(hold) = &entry.hold {
             validate_virtual_label(&hold.logical_action, "Hold logical action")?;
-            ensure!(
-                hold.logical_action != entry.logical_action,
-                "Press and hold actions must be different."
-            );
+            if hold.hold_only {
+                ensure!(
+                    hold.logical_action == entry.logical_action,
+                    "A hold-only mapping must activate its mapped action."
+                );
+            } else {
+                ensure!(
+                    hold.logical_action != entry.logical_action,
+                    "Press and hold actions must be different."
+                );
+            }
             ensure!(
                 (250..=3_000).contains(&hold.duration_ms),
                 "Button hold duration must be between 250 and 3000 milliseconds."
@@ -4468,6 +4477,7 @@ mod tests {
         mapping.hold = Some(VirtualButtonHold {
             logical_action: "Starter".into(),
             duration_ms: 600,
+            hold_only: false,
         });
         let saved = store
             .configure_profile_virtual_button_hold(profile.id, mapping.clone())
@@ -4500,8 +4510,19 @@ mod tests {
         );
 
         mapping.hold = Some(VirtualButtonHold {
+            logical_action: "Ignition".into(),
+            duration_ms: 500,
+            hold_only: true,
+        });
+        let hold_only = store
+            .configure_profile_virtual_button_hold(profile.id, mapping.clone())
+            .unwrap();
+        assert_eq!(hold_only.buttons[0].hold, mapping.hold);
+
+        mapping.hold = Some(VirtualButtonHold {
             logical_action: "Starter".into(),
             duration_ms: 100,
+            hold_only: false,
         });
         assert!(
             store

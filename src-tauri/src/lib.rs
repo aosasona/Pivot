@@ -490,6 +490,8 @@ struct VirtualProfileMappingSummary {
 struct VirtualButtonHoldSummary {
     logical_action: String,
     duration_ms: u32,
+    #[serde(default)]
+    hold_only: bool,
 }
 
 #[derive(Serialize)]
@@ -2610,17 +2612,19 @@ async fn inspect_virtual_profile_button(
         .filter(|mapping| Some(mapping.modifiers.len()) == winning_specificity)
         .flat_map(|mapping| {
             let mut resolved = Vec::new();
-            if let Some(layout) = store
-                .virtual_layout_for_workspace(&profile.workspace_id)
-                .iter()
-                .find(|entry| entry.logical_action == mapping.logical_action)
-            {
-                resolved.push(VirtualControlInspectionMatch {
-                    logical_action: mapping.logical_action.clone(),
-                    virtual_button: Some(layout.virtual_button),
-                    system_action: false,
-                    activation: "press",
-                });
+            if !mapping.hold.as_ref().is_some_and(|hold| hold.hold_only) {
+                if let Some(layout) = store
+                    .virtual_layout_for_workspace(&profile.workspace_id)
+                    .iter()
+                    .find(|entry| entry.logical_action == mapping.logical_action)
+                {
+                    resolved.push(VirtualControlInspectionMatch {
+                        logical_action: mapping.logical_action.clone(),
+                        virtual_button: Some(layout.virtual_button),
+                        system_action: false,
+                        activation: "press",
+                    });
+                }
             }
             if let Some(hold) = &mapping.hold
                 && let Some(layout) = store
@@ -2734,6 +2738,7 @@ fn mapping_summary(entry: &VirtualButtonMapping) -> VirtualProfileMappingSummary
         hold: entry.hold.as_ref().map(|hold| VirtualButtonHoldSummary {
             logical_action: hold.logical_action.clone(),
             duration_ms: hold.duration_ms,
+            hold_only: hold.hold_only,
         }),
     }
 }
@@ -2756,6 +2761,7 @@ fn stored_button_mapping(entry: VirtualProfileMappingSummary) -> VirtualButtonMa
         hold: entry.hold.map(|hold| VirtualButtonHold {
             logical_action: hold.logical_action,
             duration_ms: hold.duration_ms,
+            hold_only: hold.hold_only,
         }),
     }
 }
@@ -3422,13 +3428,21 @@ fn start_virtual_routing_locked(
                     let binding = ProfileBinding::new(trigger, modifiers, action)
                         .map_err(|error| error.to_string())?;
                     if let Some(hold) = &entry.hold {
-                        binding
-                            .with_hold_action(
-                                LogicalAction::new(hold.logical_action.clone())
-                                    .map_err(|error| error.to_string())?,
-                                std::time::Duration::from_millis(u64::from(hold.duration_ms)),
-                            )
-                            .map_err(|error| error.to_string())
+                        if hold.hold_only {
+                            binding
+                                .with_hold_only(std::time::Duration::from_millis(u64::from(
+                                    hold.duration_ms,
+                                )))
+                                .map_err(|error| error.to_string())
+                        } else {
+                            binding
+                                .with_hold_action(
+                                    LogicalAction::new(hold.logical_action.clone())
+                                        .map_err(|error| error.to_string())?,
+                                    std::time::Duration::from_millis(u64::from(hold.duration_ms)),
+                                )
+                                .map_err(|error| error.to_string())
+                        }
                     } else {
                         Ok(binding)
                     }

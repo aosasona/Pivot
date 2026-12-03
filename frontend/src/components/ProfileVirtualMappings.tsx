@@ -111,12 +111,14 @@ export function ProfileVirtualMappings({
   const [loading, setLoading] = useState(true);
   const [migrating, setMigrating] = useState(false);
   const [learning, setLearning] = useState<string | null>(null);
+  const [learningHoldOnly, setLearningHoldOnly] = useState(false);
   const [savingMapping, setSavingMapping] = useState(false);
   const [holdEditor, setHoldEditor] = useState<VirtualProfileMapping | null>(
     null,
   );
   const [holdAction, setHoldAction] = useState<string | null>(null);
   const [holdDuration, setHoldDuration] = useState(500);
+  const [holdOnly, setHoldOnly] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [testing, setTesting] = useState(false);
   const [inspection, setInspection] = useState<VirtualControlInspection | null>(
@@ -365,29 +367,47 @@ export function ProfileVirtualMappings({
     }
   };
 
-  const learn = async (action: string) => {
+  const learn = async (action: string, holdOnly = false) => {
     setLearning(action);
+    setLearningHoldOnly(holdOnly);
     setError(null);
     onNotice(
-      `Press and release one button for ${action}, or hold a modifier and press another button.`,
+      holdOnly
+        ? `Press the control to hold for ${action}, or hold a modifier and press another button.`
+        : `Press and release one button for ${action}, or hold a modifier and press another button.`,
     );
     try {
-      const capture = await withRoutingPaused(() =>
+      const captured = await withRoutingPaused(() =>
         invoke<VirtualButtonCapture>("capture_virtual_profile_button", {
           profileId: profile.id,
           logicalAction: action,
         }),
       );
+      const capture = holdOnly
+        ? {
+            ...captured,
+            mapping: {
+              ...captured.mapping,
+              hold: {
+                logicalAction: action,
+                durationMs: 500,
+                holdOnly: true,
+              },
+            },
+          }
+        : captured;
       if (capture.conflictingActions.length) {
         const control = describeControl(capture.mapping, controlLabels);
         const existing = capture.conflictingActions
           .map((item) => `“${item}”`)
           .join(", ");
         setConfirmation(
-          capture.holdConflict
+          capture.holdConflict || holdOnly
             ? {
-                title: "Replace this press-or-hold control?",
-                description: `${control} currently triggers ${existing} and has a hold action. Press-or-hold controls cannot also trigger another press action. Replacing it will remove both its current press and hold behavior.`,
+                title: "Replace this control's mapping?",
+                description: holdOnly
+                  ? `${control} currently triggers ${existing}. A hold-only control is exclusive, so using it for “${action}” will replace the existing mapping.`
+                  : `${control} currently triggers ${existing} and has a hold action. Press-or-hold controls cannot also trigger another press action. Replacing it will remove both its current press and hold behavior.`,
                 confirmLabel: "Replace mapping",
                 danger: true,
                 onConfirm: () => void saveCapturedMapping(capture, true),
@@ -402,7 +422,7 @@ export function ProfileVirtualMappings({
               },
         );
         onNotice(
-          capture.holdConflict
+          capture.holdConflict || holdOnly
             ? `${control} already has exclusive press-or-hold behavior. Replace it to use ${action}.`
             : `${control} already triggers ${capture.conflictingActions.join(", ")}. Choose whether to trigger both or replace it.`,
         );
@@ -417,6 +437,7 @@ export function ProfileVirtualMappings({
       }
     } finally {
       setLearning(null);
+      setLearningHoldOnly(false);
     }
   };
 
@@ -457,6 +478,7 @@ export function ProfileVirtualMappings({
   const cancelLearning = async () => {
     await invoke("cancel_binding_lookup");
     setLearning(null);
+    setLearningHoldOnly(false);
     setTesting(false);
     onNotice("Control capture cancelled.");
   };
@@ -518,6 +540,7 @@ export function ProfileVirtualMappings({
   const closeEditor = async () => {
     if (learning || testing) await invoke("cancel_binding_lookup");
     setLearning(null);
+    setLearningHoldOnly(false);
     setTesting(false);
     setHoldEditor(null);
     setConfirmation(null);
@@ -548,6 +571,7 @@ export function ProfileVirtualMappings({
     setHoldEditor(mapping);
     setHoldAction(mapping.hold?.logicalAction ?? null);
     setHoldDuration(mapping.hold?.durationMs ?? 500);
+    setHoldOnly(mapping.hold?.holdOnly ?? false);
   };
 
   const saveHold = async (remove = false) => {
@@ -566,8 +590,11 @@ export function ProfileVirtualMappings({
               hold: remove
                 ? null
                 : {
-                    logicalAction: holdAction,
+                    logicalAction: holdOnly
+                      ? holdEditor.logicalAction
+                      : holdAction,
                     durationMs: holdDuration,
+                    holdOnly,
                   },
             },
           },
@@ -578,7 +605,7 @@ export function ProfileVirtualMappings({
       onNotice(
         remove
           ? "Hold action removed."
-          : `Holding the control will trigger ${holdAction} after ${holdDuration} ms.`,
+          : `Holding the control will trigger ${holdOnly ? holdEditor.logicalAction : holdAction} after ${holdDuration} ms.`,
       );
     } catch (reason) {
       setError(String(reason));
@@ -1017,7 +1044,9 @@ export function ProfileVirtualMappings({
                   <div className="profile-mapping-dialog-list">
                     {visibleActions.map((action) => {
                       const assigned = mappings.filter(
-                        (mapping) => mapping.logicalAction === action.action,
+                        (mapping) =>
+                          mapping.logicalAction === action.action &&
+                          !mapping.hold?.holdOnly,
                       );
                       const heldBy = mappings.filter(
                         (mapping) =>
@@ -1162,6 +1191,17 @@ export function ProfileVirtualMappings({
                                   >
                                     <Timer />
                                   </button>
+                                  {mapping.hold?.holdOnly && (
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove hold-only ${mapping.logicalAction} mapping`}
+                                      title="Remove this binding"
+                                      disabled={routingBusy}
+                                      onClick={() => void remove(mapping)}
+                                    >
+                                      <Trash2 />
+                                    </button>
+                                  )}
                                 </span>
                               </span>
                             ))}
@@ -1178,9 +1218,35 @@ export function ProfileVirtualMappings({
                                 testing ||
                                 savingMapping
                               }
+                              title="Ignore a quick tap and activate only after the hold threshold"
+                              onClick={() => void learn(action.action, true)}
+                            >
+                              {learning === action.action &&
+                              learningHoldOnly ? (
+                                <>
+                                  <Radio className="spin" /> Press control…
+                                </>
+                              ) : (
+                                <>
+                                  <Timer /> Hold to activate
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary compact"
+                              disabled={
+                                busy ||
+                                routingBusy ||
+                                learning !== null ||
+                                migrating ||
+                                testing ||
+                                savingMapping
+                              }
                               onClick={() => void learn(action.action)}
                             >
-                              {learning === action.action ? (
+                              {learning === action.action &&
+                              !learningHoldOnly ? (
                                 <>
                                   <Radio className="spin" /> Press one, or hold
                                   + press…
@@ -1258,7 +1324,9 @@ export function ProfileVirtualMappings({
                 <Timer />
                 <span>
                   <small>Advanced control</small>
-                  <h3 id="button-hold-title">Press or hold</h3>
+                  <h3 id="button-hold-title">
+                    {holdOnly ? "Hold to activate" : "Press or hold"}
+                  </h3>
                 </span>
               </span>
               <button
@@ -1272,19 +1340,59 @@ export function ProfileVirtualMappings({
               </button>
             </header>
             <p>
-              A quick press triggers <strong>{holdEditor.logicalAction}</strong>
-              . Holding past the threshold triggers only the action below.
+              {holdOnly ? (
+                <>
+                  A quick tap does nothing. After the threshold, Pivot holds{" "}
+                  <strong>{holdEditor.logicalAction}</strong> until you release
+                  the physical control.
+                </>
+              ) : (
+                <>
+                  A quick press triggers{" "}
+                  <strong>{holdEditor.logicalAction}</strong>. Holding past the
+                  threshold triggers only the action below.
+                </>
+              )}
             </p>
+            <div
+              className="button-hold-mode"
+              role="group"
+              aria-label="Hold behavior"
+            >
+              <button
+                type="button"
+                className={!holdOnly ? "active" : ""}
+                onClick={() => {
+                  setHoldOnly(false);
+                  if (holdAction === holdEditor.logicalAction)
+                    setHoldAction(null);
+                }}
+              >
+                Press or hold
+              </button>
+              <button
+                type="button"
+                className={holdOnly ? "active" : ""}
+                onClick={() => {
+                  setHoldOnly(true);
+                  setHoldAction(holdEditor.logicalAction);
+                }}
+              >
+                Hold only
+              </button>
+            </div>
             <div className="button-hold-fields">
-              <SearchSelect
-                label="Hold action"
-                value={holdAction}
-                options={actions
-                  .map((action) => action.action)
-                  .filter((action) => action !== holdEditor.logicalAction)}
-                allLabel="Choose an action"
-                onChange={setHoldAction}
-              />
+              {!holdOnly && (
+                <SearchSelect
+                  label="Hold action"
+                  value={holdAction}
+                  options={actions
+                    .map((action) => action.action)
+                    .filter((action) => action !== holdEditor.logicalAction)}
+                  allLabel="Choose an action"
+                  onChange={setHoldAction}
+                />
+              )}
               <label className="button-hold-duration">
                 <span>Hold threshold</span>
                 <div>
@@ -1344,7 +1452,7 @@ export function ProfileVirtualMappings({
               <button
                 type="button"
                 className="primary"
-                disabled={savingMapping || !holdAction}
+                disabled={savingMapping || (!holdOnly && !holdAction)}
                 onClick={() => void saveHold()}
               >
                 <Timer /> Save hold action
