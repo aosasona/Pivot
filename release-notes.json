@@ -1,11 +1,11 @@
 {
-  "version": "0.6.17",
-  "title": "Safer live input editing",
-  "summary": "Edit and inspect live profile controls without manually restarting remapping, with consistent modifier-aware system actions.",
+  "version": "0.6.18",
+  "title": "Named controls and press-or-hold mappings",
+  "summary": "Make wheel controls easier to recognise and give one physical control distinct short-press and hold actions.",
   "highlights": [
-    "Temporarily pause and automatically restore the active profile while capturing, testing, saving, or removing profile inputs.",
-    "Keep explicit remapping stops, workspace changes, updates, and exits authoritative so an old edit can never restart routing.",
-    "Resolve system-action modifier combinations through the same precedence rules used by live virtual-button routing.",
-    "Show native system actions correctly when testing a physical control from the profile editor."
+    "Name physical wheel buttons once and reuse those names across every profile attached to that wheel.",
+    "Search and recognise named controls throughout button, encoder, system-action, and control-test views.",
+    "Configure an exclusive 250–3000 ms press-or-hold action without accidentally firing the short-press action first.",
+    "Cancel an in-progress control test immediately instead of waiting for its timeout."
   ]
 }
