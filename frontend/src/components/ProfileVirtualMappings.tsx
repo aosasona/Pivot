@@ -324,6 +324,7 @@ export function ProfileVirtualMappings({
     if (
       !holdEditor &&
       !bindAction &&
+      !confirmation &&
       (!editorOpen || presentation === "workspace")
     )
       return;
@@ -1318,6 +1319,7 @@ export function ProfileVirtualMappings({
             role="dialog"
             aria-modal="true"
             aria-labelledby="button-bind-title"
+            aria-describedby="button-bind-description"
           >
             <header>
               <span>
@@ -1337,7 +1339,7 @@ export function ProfileVirtualMappings({
                 <X />
               </button>
             </header>
-            <p>
+            <p id="button-bind-description">
               Press activates immediately by default. You can also require the
               control to be held to avoid accidental activation.
             </p>

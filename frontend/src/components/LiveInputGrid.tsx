@@ -263,7 +263,7 @@ export function LiveInputGrid({
           <div>
             <strong>
               {findControlLabel(labels, latest.deviceId, latest.buttonId)
-                ? `${findControlLabel(labels, latest.deviceId, latest.buttonId)} · Button ${latest.buttonId}`
+                ? findControlLabel(labels, latest.deviceId, latest.buttonId)
                 : `Button ${latest.buttonId}`}
             </strong>
             <small>{latest.deviceName}</small>

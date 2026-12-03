@@ -6318,7 +6318,9 @@ textarea,
 }
 .button-hold-dialog {
   width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
   padding: 24px;
+  overflow-y: auto;
   border: 1px solid rgba(198, 243, 107, 0.24);
   background: #151514;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
@@ -6335,6 +6337,7 @@ textarea,
   gap: 16px;
 }
 .button-hold-dialog > header > span {
+  min-width: 0;
   gap: 12px;
 }
 .button-hold-dialog > header > span > svg {
@@ -6344,6 +6347,9 @@ textarea,
 .button-hold-dialog h3,
 .button-hold-dialog p {
   margin: 0;
+}
+.button-hold-dialog h3 {
+  overflow-wrap: anywhere;
 }
 .button-hold-dialog header small {
   display: block;

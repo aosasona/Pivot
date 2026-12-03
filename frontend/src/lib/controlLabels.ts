@@ -21,5 +21,5 @@ export function describePhysicalControl(
 ) {
   const label = findControlLabel(labels, deviceId, physicalButton);
   const identity = `${deviceName || "Physical controller"} · Button ${physicalButton}`;
-  return label ? `${label} · ${identity}` : identity;
+  return label ?? identity;
 }
