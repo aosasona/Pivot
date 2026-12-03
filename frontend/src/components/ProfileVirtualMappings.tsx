@@ -111,7 +111,9 @@ export function ProfileVirtualMappings({
   const [loading, setLoading] = useState(true);
   const [migrating, setMigrating] = useState(false);
   const [learning, setLearning] = useState<string | null>(null);
-  const [learningHoldOnly, setLearningHoldOnly] = useState(false);
+  const [bindAction, setBindAction] = useState<string | null>(null);
+  const [bindAsHold, setBindAsHold] = useState(false);
+  const [bindHoldDuration, setBindHoldDuration] = useState(500);
   const [savingMapping, setSavingMapping] = useState(false);
   const [holdEditor, setHoldEditor] = useState<VirtualProfileMapping | null>(
     null,
@@ -280,6 +282,7 @@ export function ProfileVirtualMappings({
     setError(null);
     setInspection(null);
     setTesting(false);
+    setBindAction(null);
     setHoldEditor(null);
     setConfirmation(null);
     void Promise.all([
@@ -318,12 +321,21 @@ export function ProfileVirtualMappings({
   }, []);
 
   useEffect(() => {
-    if (!holdEditor && (!editorOpen || presentation === "workspace")) return;
+    if (
+      !holdEditor &&
+      !bindAction &&
+      (!editorOpen || presentation === "workspace")
+    )
+      return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       if (holdEditor) {
         if (!savingMapping) setHoldEditor(null);
+        return;
+      }
+      if (bindAction) {
+        if (!learning) setBindAction(null);
         return;
       }
       if (confirmation) {
@@ -367,13 +379,16 @@ export function ProfileVirtualMappings({
     }
   };
 
-  const learn = async (action: string, holdOnly = false) => {
+  const learn = async (
+    action: string,
+    holdOnly = false,
+    holdDurationMs = 500,
+  ) => {
     setLearning(action);
-    setLearningHoldOnly(holdOnly);
     setError(null);
     onNotice(
       holdOnly
-        ? `Press the control to hold for ${action}, or hold a modifier and press another button.`
+        ? `Press the control that should activate ${action} after a hold, or hold a modifier and press another button.`
         : `Press and release one button for ${action}, or hold a modifier and press another button.`,
     );
     try {
@@ -390,7 +405,7 @@ export function ProfileVirtualMappings({
               ...captured.mapping,
               hold: {
                 logicalAction: action,
-                durationMs: 500,
+                durationMs: holdDurationMs,
                 holdOnly: true,
               },
             },
@@ -429,16 +444,30 @@ export function ProfileVirtualMappings({
       } else {
         await saveCapturedMapping(capture, false);
       }
+      return true;
     } catch (reason) {
       const message = String(reason);
       if (!message.toLowerCase().includes("cancelled")) {
         setError(message);
         onNotice(message);
       }
+      return false;
     } finally {
       setLearning(null);
-      setLearningHoldOnly(false);
     }
+  };
+
+  const openBindDialog = (action: string) => {
+    setBindAction(action);
+    setBindAsHold(false);
+    setBindHoldDuration(500);
+    setError(null);
+  };
+
+  const startBinding = async () => {
+    if (!bindAction) return;
+    const completed = await learn(bindAction, bindAsHold, bindHoldDuration);
+    if (completed) setBindAction(null);
   };
 
   const shareMappingWithWheelProfiles = (mapping: VirtualProfileMapping) => {
@@ -478,7 +507,7 @@ export function ProfileVirtualMappings({
   const cancelLearning = async () => {
     await invoke("cancel_binding_lookup");
     setLearning(null);
-    setLearningHoldOnly(false);
+    setBindAction(null);
     setTesting(false);
     onNotice("Control capture cancelled.");
   };
@@ -540,7 +569,7 @@ export function ProfileVirtualMappings({
   const closeEditor = async () => {
     if (learning || testing) await invoke("cancel_binding_lookup");
     setLearning(null);
-    setLearningHoldOnly(false);
+    setBindAction(null);
     setTesting(false);
     setHoldEditor(null);
     setConfirmation(null);
@@ -1218,43 +1247,14 @@ export function ProfileVirtualMappings({
                                 testing ||
                                 savingMapping
                               }
-                              title="Ignore a quick tap and activate only after the hold threshold"
-                              onClick={() => void learn(action.action, true)}
+                              onClick={() => openBindDialog(action.action)}
                             >
-                              {learning === action.action &&
-                              learningHoldOnly ? (
+                              {learning === action.action ? (
                                 <>
                                   <Radio className="spin" /> Press control…
                                 </>
                               ) : (
-                                <>
-                                  <Timer /> Hold to activate
-                                </>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              className="secondary compact"
-                              disabled={
-                                busy ||
-                                routingBusy ||
-                                learning !== null ||
-                                migrating ||
-                                testing ||
-                                savingMapping
-                              }
-                              onClick={() => void learn(action.action)}
-                            >
-                              {learning === action.action &&
-                              !learningHoldOnly ? (
-                                <>
-                                  <Radio className="spin" /> Press one, or hold
-                                  + press…
-                                </>
-                              ) : assigned.length || heldBy.length ? (
-                                "Add control"
-                              ) : (
-                                "Bind control"
+                                "Bind"
                               )}
                             </button>
                           </div>
@@ -1301,6 +1301,124 @@ export function ProfileVirtualMappings({
                 />
               </div>
             </div>
+          </section>
+        </div>
+      )}
+      {bindAction && (
+        <div
+          className="dialog-backdrop button-hold-backdrop"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !learning)
+              setBindAction(null);
+          }}
+        >
+          <section
+            className="button-hold-dialog button-bind-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="button-bind-title"
+          >
+            <header>
+              <span>
+                <Radio />
+                <span>
+                  <small>New binding</small>
+                  <h3 id="button-bind-title">Bind {bindAction}</h3>
+                </span>
+              </span>
+              <button
+                type="button"
+                className="ghost icon"
+                aria-label="Close binding dialog"
+                disabled={learning !== null}
+                onClick={() => setBindAction(null)}
+              >
+                <X />
+              </button>
+            </header>
+            <p>
+              Press activates immediately by default. You can also require the
+              control to be held to avoid accidental activation.
+            </p>
+            <label className="button-bind-hold-toggle">
+              <span>
+                <strong>Activate on hold</strong>
+                <small>
+                  Quick taps do nothing; the action starts after the threshold.
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                checked={bindAsHold}
+                disabled={learning !== null}
+                onChange={(event) => setBindAsHold(event.target.checked)}
+              />
+            </label>
+            {bindAsHold && (
+              <label className="button-hold-duration">
+                <span>Hold threshold</span>
+                <div>
+                  <input
+                    type="range"
+                    min={250}
+                    max={3000}
+                    step={50}
+                    value={bindHoldDuration}
+                    disabled={learning !== null}
+                    onChange={(event) =>
+                      setBindHoldDuration(Number(event.target.value))
+                    }
+                  />
+                  <input
+                    type="number"
+                    min={250}
+                    max={3000}
+                    step={50}
+                    value={bindHoldDuration}
+                    disabled={learning !== null}
+                    onChange={(event) =>
+                      setBindHoldDuration(
+                        Math.max(
+                          250,
+                          Math.min(3000, Number(event.target.value)),
+                        ),
+                      )
+                    }
+                  />
+                  <span>ms</span>
+                </div>
+                <small>500 ms is a dependable starting point.</small>
+              </label>
+            )}
+            <footer>
+              <span />
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  void (learning ? cancelLearning() : setBindAction(null))
+                }
+              >
+                {learning ? "Cancel capture" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={learning !== null}
+                onClick={() => void startBinding()}
+              >
+                {learning ? (
+                  <>
+                    <Radio className="spin" /> Listening…
+                  </>
+                ) : (
+                  <>
+                    <Radio /> Listen for control
+                  </>
+                )}
+              </button>
+            </footer>
           </section>
         </div>
       )}
