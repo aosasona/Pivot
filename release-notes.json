@@ -1,11 +1,11 @@
 {
-  "version": "0.6.18",
-  "title": "Named controls and press-or-hold mappings",
-  "summary": "Make wheel controls easier to recognise and give one physical control distinct short-press and hold actions.",
+  "version": "0.6.19",
+  "title": "Hold-only button actions",
+  "summary": "Bind safety-sensitive or sustained controls without requiring a separate short-press action.",
   "highlights": [
-    "Name physical wheel buttons once and reuse those names across every profile attached to that wheel.",
-    "Search and recognise named controls throughout button, encoder, system-action, and control-test views.",
-    "Configure an exclusive 250–3000 ms press-or-hold action without accidentally firing the short-press action first.",
-    "Cancel an in-progress control test immediately instead of waiting for its timeout."
+    "Capture an action directly as Hold to activate without first creating a normal button mapping.",
+    "Ignore quick taps and activate the virtual button as soon as the configured hold threshold is reached.",
+    "Keep sustained controls such as ignition or starter held until the physical control is released.",
+    "Switch existing hold mappings between Press or hold and Hold only from the profile editor."
   ]
 }
