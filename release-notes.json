@@ -1,11 +1,11 @@
 {
-  "version": "0.6.19",
-  "title": "Hold-only button actions",
-  "summary": "Bind safety-sensitive or sustained controls without requiring a separate short-press action.",
+  "version": "0.6.20",
+  "title": "Simpler button binding",
+  "summary": "Set up normal and hold-only controls through one clearer binding flow.",
   "highlights": [
-    "Capture an action directly as Hold to activate without first creating a normal button mapping.",
-    "Ignore quick taps and activate the virtual button as soon as the configured hold threshold is reached.",
-    "Keep sustained controls such as ignition or starter held until the physical control is released.",
-    "Switch existing hold mappings between Press or hold and Hold only from the profile editor."
+    "Use one Bind button per action, defaulting to an immediate press with an optional Activate on hold switch.",
+    "Keep named controls concise while showing their physical device and raw button as secondary metadata.",
+    "Open Pivot at a roomier default size based on the refined profile and mapping workspace.",
+    "Close mapping conflicts with Escape and keep binding dialogs usable with long action names or smaller viewports."
   ]
 }
