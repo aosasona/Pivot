@@ -6214,6 +6214,10 @@ textarea,
   color: var(--teal);
   font-size: calc(11px * var(--font-scale));
 }
+.profile-control-inspection small.profile-control-inspection-identity {
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale));
+}
 .profile-control-inspection button {
   width: 30px;
   height: 30px;
@@ -6296,6 +6300,12 @@ textarea,
   min-width: 0;
   display: grid;
   gap: 3px;
+}
+.profile-mapping-control-identity {
+  color: var(--muted);
+  font-size: calc(10px * var(--font-scale));
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .profile-mapping-hold-summary {
   display: flex;

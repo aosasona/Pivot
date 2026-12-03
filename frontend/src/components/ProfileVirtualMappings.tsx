@@ -17,6 +17,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import {
   describePhysicalControl,
+  describePhysicalControlIdentity,
   findControlLabel,
 } from "../lib/controlLabels";
 import type {
@@ -72,6 +73,18 @@ function describeControl(
       mapping.deviceName,
       mapping.physicalButton,
     ),
+  ].join(" + ");
+}
+
+function describeControlIdentity(mapping: VirtualProfileMapping) {
+  return [
+    ...mapping.modifiers.map((modifier) =>
+      describePhysicalControlIdentity(
+        modifier.deviceName,
+        modifier.physicalButton,
+      ),
+    ),
+    describePhysicalControlIdentity(mapping.deviceName, mapping.physicalButton),
   ].join(" + ");
 }
 
@@ -175,6 +188,20 @@ export function ProfileVirtualMappings({
         describePhysicalControl(
           controlLabels,
           inspection.deviceId,
+          inspection.deviceName,
+          inspection.physicalButton,
+        ),
+      ].join(" + ")
+    : null;
+  const inspectionControlIdentity = inspection
+    ? [
+        ...inspection.modifiers.map((modifier) =>
+          describePhysicalControlIdentity(
+            modifier.deviceName,
+            modifier.physicalButton,
+          ),
+        ),
+        describePhysicalControlIdentity(
           inspection.deviceName,
           inspection.physicalButton,
         ),
@@ -1049,6 +1076,11 @@ export function ProfileVirtualMappings({
                       <Crosshair />
                       <span>
                         <strong>{inspectionControl}</strong>
+                        {inspectionControl !== inspectionControlIdentity && (
+                          <small className="profile-control-inspection-identity">
+                            {inspectionControlIdentity}
+                          </small>
+                        )}
                         <small>
                           {inspection.matches.length
                             ? inspection.matches
@@ -1130,6 +1162,12 @@ export function ProfileVirtualMappings({
                                       mapping.physicalButton,
                                     )}
                                   </span>
+                                  {describeControl(mapping, controlLabels) !==
+                                    describeControlIdentity(mapping) && (
+                                    <small className="profile-mapping-control-identity">
+                                      {describeControlIdentity(mapping)}
+                                    </small>
+                                  )}
                                   {mapping.hold && (
                                     <small className="profile-mapping-hold-summary">
                                       <Timer /> Hold {mapping.hold.durationMs}{" "}
@@ -1206,6 +1244,12 @@ export function ProfileVirtualMappings({
                                   <span>
                                     {describeControl(mapping, controlLabels)}
                                   </span>
+                                  {describeControl(mapping, controlLabels) !==
+                                    describeControlIdentity(mapping) && (
+                                    <small className="profile-mapping-control-identity">
+                                      {describeControlIdentity(mapping)}
+                                    </small>
+                                  )}
                                   <small className="profile-mapping-hold-summary">
                                     <Timer /> Hold {mapping.hold?.durationMs} ms
                                     from {mapping.logicalAction}

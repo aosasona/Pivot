@@ -185,8 +185,9 @@ export function LiveInputGrid({
                       .join(" ")}
                     key={button}
                     title={
-                      findControlLabel(labels, device.deviceId, button) ??
-                      `Button ${button}`
+                      findControlLabel(labels, device.deviceId, button)
+                        ? `${findControlLabel(labels, device.deviceId, button)} — ${device.deviceName} · Button ${button}`
+                        : `${device.deviceName} · Button ${button}`
                     }
                     onClick={() =>
                       selectControl({
@@ -266,7 +267,12 @@ export function LiveInputGrid({
                 ? findControlLabel(labels, latest.deviceId, latest.buttonId)
                 : `Button ${latest.buttonId}`}
             </strong>
-            <small>{latest.deviceName}</small>
+            <small>
+              {latest.deviceName}
+              {findControlLabel(labels, latest.deviceId, latest.buttonId)
+                ? ` · Button ${latest.buttonId}`
+                : ""}
+            </small>
           </div>
         </footer>
       )}
