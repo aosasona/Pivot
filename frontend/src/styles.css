@@ -181,17 +181,17 @@ button {
 }
 .titlebar-routing-stop {
   align-self: center;
-  height: 30px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   margin-right: 6px;
-  padding: 0 12px;
+  padding: 0 9px;
   border: 1px solid rgba(255, 107, 107, 0.26);
   background: rgba(255, 107, 107, 0.07);
   color: #e5aaa6;
   cursor: pointer;
-  font-size: calc(12px * var(--font-scale));
+  font-size: calc(11px * var(--font-scale));
 }
 .titlebar-routing-stop:hover:not(:disabled) {
   border-color: rgba(255, 107, 107, 0.5);
@@ -203,8 +203,8 @@ button {
   opacity: 0.55;
 }
 .titlebar-routing-stop svg {
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   fill: currentColor;
 }
 .window-controls {
