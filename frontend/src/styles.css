@@ -159,7 +159,7 @@ button {
 }
 .window-shell {
   display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
+  grid-template-rows: 46px minmax(0, 1fr);
   height: 100vh;
   background: #0d0d0d;
 }
@@ -181,17 +181,17 @@ button {
 }
 .titlebar-routing-stop {
   align-self: center;
-  height: 28px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   margin-right: 6px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid rgba(255, 107, 107, 0.26);
   background: rgba(255, 107, 107, 0.07);
   color: #e5aaa6;
   cursor: pointer;
-  font-size: calc(11px * var(--font-scale));
+  font-size: calc(12px * var(--font-scale));
 }
 .titlebar-routing-stop:hover:not(:disabled) {
   border-color: rgba(255, 107, 107, 0.5);
@@ -203,8 +203,8 @@ button {
   opacity: 0.55;
 }
 .titlebar-routing-stop svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   fill: currentColor;
 }
 .window-controls {
@@ -212,7 +212,7 @@ button {
   display: flex;
 }
 .window-controls button {
-  width: 46px;
+  width: 52px;
   height: 100%;
   padding: 0;
   border: 0;
@@ -231,8 +231,8 @@ button {
   color: #fff;
 }
 .window-controls svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   stroke-width: 1.6;
 }
 .app-shell {
