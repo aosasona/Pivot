@@ -4524,7 +4524,7 @@ textarea,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #171716;
+  background: #121415;
 }
 .profile-detail-head {
   display: grid;
@@ -4533,6 +4533,7 @@ textarea,
   gap: 14px;
   padding: 18px 20px;
   border-bottom: 1px solid var(--line);
+  background: #141617;
 }
 .profile-detail-head > div {
   min-width: 0;
@@ -4556,7 +4557,7 @@ textarea,
   display: grid;
   place-items: center;
   object-fit: contain;
-  background: #20221b;
+  background: #191c18;
   color: #91a364;
 }
 .profile-detail-wheel svg {
@@ -4573,6 +4574,18 @@ textarea,
 .profile-detail-head-controls svg {
   width: 15px;
 }
+.profile-route-state {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid rgba(198, 243, 107, 0.22);
+  background: rgba(198, 243, 107, 0.07);
+  color: var(--teal);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 650;
+}
 .profile-detail-tabs {
   flex: 0 0 auto;
   display: flex;
@@ -4580,7 +4593,7 @@ textarea,
   gap: 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--line);
-  background: #141413;
+  background: #101213;
 }
 .profile-detail-tabs button {
   min-height: 43px;
@@ -6595,49 +6608,6 @@ textarea,
 }
 .profile-detail-pane .device-list {
   grid-template-columns: 1fr;
-}
-.profile-activation-bar {
-  position: sticky;
-  z-index: 6;
-  bottom: -20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: auto -20px -20px;
-  padding: 14px 20px;
-  border-top: 1px solid rgba(198, 243, 107, 0.24);
-  background: rgba(15, 16, 13, 0.98);
-  box-shadow: 0 -14px 30px rgba(0, 0, 0, 0.3);
-}
-.profile-activation-bar > div {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.profile-activation-bar > div > svg {
-  width: 21px;
-  flex: 0 0 auto;
-  color: var(--teal);
-}
-.profile-activation-bar strong,
-.profile-activation-bar small {
-  display: block;
-}
-.profile-activation-bar strong {
-  color: #e0e8e3;
-  font-size: calc(12px * var(--font-scale));
-}
-.profile-activation-bar small {
-  margin-top: 3px;
-  color: #718078;
-  font-size: calc(11px * var(--font-scale));
-}
-.profile-activation-bar > button {
-  min-height: 40px;
-  flex: 0 0 auto;
-  white-space: nowrap;
 }
 .virtual-input-page {
   display: grid;

@@ -145,6 +145,9 @@ export function ProfilesPage(props: Props) {
   const legacyMode = isLmu && inputMode === "legacy";
   const selectedIsLive =
     !legacyMode && routing.active && routing.profileId === selected?.id;
+  const selectedIsPrepared =
+    legacyMode && selected?.id === activeId && !activeDirty;
+  const selectedIsReady = selectedIsLive || selectedIsPrepared;
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [captureName, setCaptureName] = useState("");
   const [wheelFilter, setWheelFilter] = useState<string | null>(null);
@@ -340,6 +343,32 @@ export function ProfilesPage(props: Props) {
                 <small>{wheelLabel(selected) ?? "No wheel assigned"}</small>
               </div>
               <div className="profile-detail-head-controls">
+                {selectedIsReady ? (
+                  <span
+                    className="profile-route-state"
+                    title={
+                      selectedIsLive
+                        ? `${routing.identity ?? "vJoy"} · ${routing.selectionReason ?? "Active profile"}`
+                        : "LMU will load this profile the next time it starts."
+                    }
+                  >
+                    <CircleCheck /> {selectedIsLive ? "Live" : "Prepared"}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="primary compact"
+                    disabled={busy}
+                    onClick={() => onActivate(selected)}
+                  >
+                    <Play />{" "}
+                    {legacyMode
+                      ? selected.id === activeId && activeDirty
+                        ? "Restore"
+                        : "Prepare"
+                      : "Use live"}
+                  </button>
+                )}
                 <ActionMenu
                   items={[
                     {
@@ -354,17 +383,6 @@ export function ProfilesPage(props: Props) {
                     {
                       label: "Duplicate profile",
                       onSelect: () => onDuplicate(selected),
-                    },
-                    {
-                      label: legacyMode
-                        ? "Prepare for next LMU launch"
-                        : "Use this profile live",
-                      hidden:
-                        (legacyMode &&
-                          selected.id === activeId &&
-                          !activeDirty) ||
-                        selectedIsLive,
-                      onSelect: () => onActivate(selected),
                     },
                     {
                       label: "Show profiles folder",
@@ -527,55 +545,6 @@ export function ProfilesPage(props: Props) {
                     )}
                   </div>
                 )}
-                <div className="profile-activation-bar">
-                  <div>
-                    {(legacyMode && selected.id === activeId && !activeDirty) ||
-                    selectedIsLive ? (
-                      <CircleCheck />
-                    ) : (
-                      <Play />
-                    )}
-                    <span>
-                      <strong>
-                        {legacyMode
-                          ? selected.id === activeId && !activeDirty
-                            ? "Profile ready"
-                            : "Prepare this profile"
-                          : selectedIsLive
-                            ? "Live remapping active"
-                            : "Use this profile live"}
-                      </strong>
-                      <small>
-                        {legacyMode
-                          ? "LMU will load it the next time the game starts."
-                          : selectedIsLive
-                            ? `${routing.identity ?? "vJoy"} · ${routing.selectionReason ?? "Active profile"}`
-                            : "Pivot will route its assigned wheel buttons through vJoy."}
-                      </small>
-                    </span>
-                  </div>
-                  <button
-                    className="primary"
-                    disabled={
-                      busy ||
-                      (legacyMode &&
-                        selected.id === activeId &&
-                        !activeDirty) ||
-                      selectedIsLive
-                    }
-                    onClick={() => onActivate(selected)}
-                  >
-                    {legacyMode
-                      ? selected.id === activeId
-                        ? activeDirty
-                          ? "Restore saved profile"
-                          : "Currently active"
-                        : "Activate for next LMU launch"
-                      : selectedIsLive
-                        ? "Currently live"
-                        : "Start live remapping"}
-                  </button>
-                </div>
               </div>
             )}
             {(["buttons", "clutch", "system"] as const).includes(
