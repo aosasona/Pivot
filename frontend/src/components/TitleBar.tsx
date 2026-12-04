@@ -32,9 +32,7 @@ export function TitleBar({
           run(() => getCurrentWindow().startDragging());
       }}
     >
-      <div className="titlebar-brand" data-tauri-drag-region>
-        <img src="/app-icon.png" alt="" />
-      </div>
+      <div className="titlebar-sidebar-extension" data-tauri-drag-region />
       <div className="titlebar-actions">
         {remappingActive && (
           <button

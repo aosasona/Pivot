@@ -164,26 +164,20 @@ button {
   background: #0d0d0d;
 }
 .titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  background: #0d0d0d;
+}
+.titlebar-sidebar-extension {
   background: #101010;
-  border-bottom: 1px solid var(--line);
-}
-.titlebar-brand {
-  display: flex;
-  align-items: center;
-  padding-left: 12px;
-}
-.titlebar-brand img {
-  width: 19px;
-  height: 19px;
-  object-fit: contain;
+  border-right: 1px solid var(--line);
 }
 .titlebar-actions {
   align-self: stretch;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--line);
 }
 .titlebar-routing-stop {
   align-self: center;
@@ -3191,7 +3185,6 @@ footer {
 body {
   font-size: calc(14px * var(--font-scale));
 }
-.titlebar-brand,
 .brand-mark span {
   font-size: calc(11px * var(--font-scale));
 }
