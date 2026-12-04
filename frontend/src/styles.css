@@ -1,12 +1,15 @@
 :root {
   font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
-  color: #edf3ef;
-  background: #121212;
+  color: #eef0ef;
+  background: #0a0b0c;
   font-synthesis: none;
-  --panel: #191917;
-  --line: rgba(255, 255, 255, 0.09);
-  --muted: #87948e;
+  --panel: #131516;
+  --surface: #101213;
+  --surface-raised: #161819;
+  --line: rgba(255, 255, 255, 0.075);
+  --muted: #888e8b;
   --teal: #c6f36b;
+  --lime: var(--teal);
   --amber: #f4d35e;
   --accent: var(--teal);
   --warning: var(--amber);
@@ -52,13 +55,7 @@ body {
   min-height: 100vh;
   overflow: hidden;
   font-weight: 450;
-  background:
-    radial-gradient(
-      circle at 68% -20%,
-      rgba(154, 190, 67, 0.1),
-      transparent 34%
-    ),
-    #121212;
+  background: #0a0b0c;
   user-select: none;
 }
 button,
@@ -164,13 +161,13 @@ button {
   display: grid;
   grid-template-rows: 38px minmax(0, 1fr);
   height: 100vh;
-  background: #121212;
+  background: #0a0b0c;
 }
 .titlebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #121212;
+  background: #0d0f10;
   border-bottom: 1px solid var(--line);
 }
 .titlebar-brand {
@@ -252,76 +249,40 @@ button {
 }
 .app-shell {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
 }
 .sidebar {
   min-height: 0;
-  padding: 24px 16px 18px;
-  background: #121212;
+  padding: 14px 12px 14px;
+  background: #0d0f10;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   overflow: auto;
 }
-.brand {
-  display: flex;
-  gap: 11px;
-  align-items: center;
-  padding: 0 8px 31px;
-}
-.brand-mark {
-  width: 38px;
-  height: 38px;
-  border: 1px solid rgba(198, 243, 107, 0.45);
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(145deg, #292d1e, #171717);
-  box-shadow: inset 0 0 20px rgba(198, 243, 107, 0.09);
-}
-.brand-mark span {
-  font:
-    700 9px "Segoe UI Variable Display",
-    sans-serif;
-  letter-spacing: -0.3px;
-  color: var(--teal);
-}
-.brand strong {
-  font:
-    700 17px "Segoe UI Variable Display",
-    sans-serif;
-  letter-spacing: -0.4px;
-  display: block;
-}
-.brand small {
-  color: #69756f;
-  font-size: calc(12px * var(--font-scale));
-  display: block;
-  margin-top: 2px;
-}
 .workspace-switcher {
   position: relative;
-  margin: -14px 0 20px;
+  margin: 0 0 18px;
 }
 .workspace-switcher-trigger {
   width: 100%;
-  min-height: 53px;
+  min-height: 48px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   padding: 8px 9px;
-  border: 1px solid var(--line);
-  background: #171716;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: #141617;
   color: #dce4df;
   text-align: left;
 }
 .workspace-switcher-trigger:hover,
 .workspace-switcher-trigger.open {
   border-color: rgba(198, 243, 107, 0.28);
-  background: #1b1d18;
+  background: #181b19;
 }
 .workspace-switcher-trigger:disabled {
   opacity: 0.55;
@@ -355,7 +316,7 @@ button {
   height: 30px;
   display: grid;
   place-items: center;
-  background: #25291c;
+  background: rgba(198, 243, 107, 0.09);
   color: var(--lime);
 }
 .workspace-switcher-icon svg {
@@ -428,7 +389,11 @@ button {
 nav {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 20px;
+}
+.nav-section {
+  display: grid;
+  gap: 3px;
 }
 .nav-label,
 .eyebrow {
@@ -440,17 +405,18 @@ nav {
   letter-spacing: 1.5px;
 }
 .nav-label {
-  padding: 0 12px 9px;
+  padding: 0 10px 7px;
 }
 .nav-item {
   border: 0;
   background: transparent;
-  color: #829089;
+  color: #8a908d;
   display: flex;
   align-items: center;
   gap: 11px;
   width: 100%;
-  padding: 10px 11px;
+  min-height: 39px;
+  padding: 8px 10px;
   border-radius: 9px;
   cursor: pointer;
   text-align: left;
@@ -458,15 +424,11 @@ nav {
 }
 .nav-item:hover {
   color: #dbe5df;
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(255, 255, 255, 0.035);
 }
 .nav-item.active {
   color: #f2f7f4;
-  background: linear-gradient(
-    90deg,
-    rgba(198, 243, 107, 0.12),
-    rgba(198, 243, 107, 0.035)
-  );
+  background: rgba(198, 243, 107, 0.085);
   box-shadow: inset 2px 0 var(--teal);
 }
 .nav-item em {
@@ -480,6 +442,9 @@ nav {
 .sidebar-foot {
   margin-top: auto;
   display: grid;
+  gap: 3px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 .sidebar-update {
   margin-bottom: 6px;
@@ -545,17 +510,19 @@ main {
   overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #0a0b0c;
 }
 .topbar {
-  padding: 25px 32px 18px;
+  min-height: 84px;
+  padding: 19px 30px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 .topbar h1 {
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   font:
-    600 25px "Segoe UI Variable Display",
+    620 25px "Segoe UI Variable Display",
     sans-serif;
   letter-spacing: -0.8px;
 }
@@ -620,7 +587,7 @@ main {
   width: 14px;
 }
 .ghost {
-  background: #181816;
+  background: #111314;
   border: 1px solid var(--line);
   color: #78847e;
   border-radius: 9px;
@@ -644,7 +611,7 @@ main {
 }
 .content {
   min-height: 0;
-  padding: 0 32px 24px;
+  padding: 0 30px 24px;
   overflow: auto;
 }
 .content.content-fixed {
@@ -704,12 +671,14 @@ main {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 13px;
-  max-width: 1180px;
-  margin: auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
 }
 .workspace-overview {
-  max-width: 1040px;
-  margin: auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.7fr);
   gap: 13px;
@@ -719,7 +688,7 @@ main {
   padding: 28px 30px;
   background:
     linear-gradient(110deg, rgba(198, 243, 107, 0.055), transparent 58%),
-    #151514;
+    #121415;
 }
 .workspace-overview-hero h2 {
   margin: 7px 0 8px;
@@ -844,7 +813,7 @@ main {
       rgba(175, 210, 76, 0.12),
       transparent 30%
     ),
-    linear-gradient(120deg, #191917, #141413);
+    linear-gradient(120deg, #151718, #101213);
   display: grid;
   grid-template-columns: 48% 52%;
 }
@@ -954,7 +923,7 @@ main {
 .metric-card,
 .panel {
   border: 1px solid var(--line);
-  background: rgba(24, 24, 22, 0.86);
+  background: #131516;
   border-radius: 14px;
 }
 .metric-card {
@@ -1260,8 +1229,8 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  max-width: 1800px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 0;
   overflow: hidden;
 }
@@ -6510,6 +6479,16 @@ textarea,
   border-color: var(--line);
   background: #121211;
   color: var(--muted);
+}
+.profile-mapping-empty > span {
+  min-width: 0;
+  flex: 1;
+}
+.profile-mapping-empty > button {
+  flex: 0 0 auto;
+}
+.profile-mapping-empty > button svg {
+  width: 14px;
 }
 .profile-mapping-empty svg {
   width: 21px;

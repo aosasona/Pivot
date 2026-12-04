@@ -2,13 +2,13 @@ import type { Page } from "../models";
 
 export const pageTitle = (page: Page) =>
   ({
-    home: "Your race workspace",
+    home: "Overview",
     profiles: "Profiles",
     automatic: "Automatic selection",
-    wheels: "Wheels",
+    wheels: "Devices",
     bindings: "Profile editor",
     virtual: "Virtual input",
-    game: "Game settings",
+    game: "LMU settings",
     settings: "Settings",
     help: "Help & setup",
   })[page];

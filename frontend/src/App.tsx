@@ -1085,7 +1085,7 @@ export default function App() {
           <header className="topbar">
             <div>
               <span className="eyebrow">
-                {page === "home" ? "Good evening" : "Pivot"}
+                {activeWorkspace?.name ?? "Pivot"}
               </span>
               <h1>{pageTitle(page)}</h1>
             </div>
@@ -1198,6 +1198,7 @@ export default function App() {
                   onCreateWheel={createWheel}
                   onAssignWheel={assignWheel}
                   onNotice={setNotice}
+                  onOpenVirtualInput={() => navigate("virtual")}
                   workspaceKind={snapshot.activeWorkspaceKind}
                   bindings={bindings}
                   profileDocument={profileDocument}

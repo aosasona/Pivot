@@ -80,6 +80,7 @@ type Props = {
   onCreateWheel: (profile: Profile, brand: string, name: string) => void;
   onAssignWheel: (profile: Profile, wheel: Wheel | null) => void;
   onNotice: (message: string) => void;
+  onOpenVirtualInput: () => void;
   onDismissDirty: () => void;
   workspaceKind: Workspace["kind"];
   bindings: Binding[];
@@ -128,6 +129,7 @@ export function ProfilesPage(props: Props) {
     onCreateWheel,
     onAssignWheel,
     onNotice,
+    onOpenVirtualInput,
     onDismissDirty,
     workspaceKind,
     bindings,
@@ -589,6 +591,7 @@ export function ProfilesPage(props: Props) {
                   presentation="workspace"
                   workspaceKind={workspaceKind}
                   workspaceSection={detailTab as ProfileInputSection}
+                  onOpenVirtualInput={onOpenVirtualInput}
                 />
               </div>
             )}

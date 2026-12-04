@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   Crosshair,
+  ArrowRight,
   Copy,
   Gamepad2,
   Gauge,
@@ -106,6 +107,7 @@ export function ProfileVirtualMappings({
   presentation = "card",
   workspaceKind,
   workspaceSection,
+  onOpenVirtualInput,
 }: {
   profile: Profile;
   busy: boolean;
@@ -116,6 +118,7 @@ export function ProfileVirtualMappings({
   presentation?: "card" | "workspace";
   workspaceKind: Workspace["kind"];
   workspaceSection?: ProfileInputSection;
+  onOpenVirtualInput?: () => void;
 }) {
   const isLmu = workspaceKind === "le_mans_ultimate";
   const [actions, setActions] = useState<VirtualAction[]>([]);
@@ -790,9 +793,18 @@ export function ProfileVirtualMappings({
           <span>
             <strong>No virtual actions configured</strong>
             <small>
-              Complete the one-time vJoy setup under Virtual Input first.
+              Create the named virtual controls this profile will map to.
             </small>
           </span>
+          {onOpenVirtualInput && (
+            <button
+              type="button"
+              className="secondary compact"
+              onClick={onOpenVirtualInput}
+            >
+              Set up virtual input <ArrowRight />
+            </button>
+          )}
         </div>
       )}
       {presentation === "card" && (

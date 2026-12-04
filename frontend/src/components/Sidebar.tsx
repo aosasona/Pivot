@@ -16,14 +16,23 @@ import type { Page } from "../models";
 import type { Workspace } from "../models";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-const items = [
-  ["home", "Overview", LayoutDashboard],
-  ["profiles", "Profiles", Gamepad2],
-  ["automatic", "Automatic selection", Sparkles],
-  ["wheels", "Wheels", Disc3],
-  ["virtual", "Virtual input", Workflow],
-  ["game", "Game settings", Wrench],
-  ["settings", "Settings", Settings],
+const sections = [
+  {
+    label: "Workspace",
+    items: [
+      ["home", "Overview", LayoutDashboard],
+      ["profiles", "Profiles", Gamepad2],
+      ["automatic", "Auto switch", Sparkles],
+    ],
+  },
+  {
+    label: "Setup",
+    items: [
+      ["wheels", "Devices", Disc3],
+      ["virtual", "Virtual input", Workflow],
+      ["game", "LMU settings", Wrench],
+    ],
+  },
 ] as const;
 
 export function Sidebar({
@@ -53,15 +62,6 @@ export function Sidebar({
 }) {
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-mark">
-          <span>P</span>
-        </div>
-        <div>
-          <strong>Pivot</strong>
-          <small>Race setup, simplified</small>
-        </div>
-      </div>
       <WorkspaceSwitcher
         workspaces={workspaces}
         activeId={activeWorkspaceId}
@@ -69,23 +69,29 @@ export function Sidebar({
         onChange={onWorkspaceChange}
       />
       <nav>
-        <span className="nav-label">Workspace</span>
-        {items
-          .filter(
+        {sections.map((section) => {
+          const visible = section.items.filter(
             ([id]) =>
               id !== "game" || activeWorkspaceKind === "le_mans_ultimate",
-          )
-          .map(([id, label, Icon]) => (
-            <button
-              className={page === id ? "nav-item active" : "nav-item"}
-              onClick={() => onNavigate(id)}
-              key={id}
-            >
-              <Icon size={18} strokeWidth={1.8} />
-              <span>{label}</span>
-              {id === "profiles" && <em>{profileCount}</em>}
-            </button>
-          ))}
+          );
+          if (visible.length === 0) return null;
+          return (
+            <div className="nav-section" key={section.label}>
+              <span className="nav-label">{section.label}</span>
+              {visible.map(([id, label, Icon]) => (
+                <button
+                  className={page === id ? "nav-item active" : "nav-item"}
+                  onClick={() => onNavigate(id)}
+                  key={id}
+                >
+                  <Icon size={18} strokeWidth={1.8} />
+                  <span>{label}</span>
+                  {id === "profiles" && <em>{profileCount}</em>}
+                </button>
+              ))}
+            </div>
+          );
+        })}
       </nav>
       <div className="sidebar-foot">
         {(update.phase === "available" ||
@@ -113,6 +119,13 @@ export function Sidebar({
         >
           <CircleHelp size={18} strokeWidth={1.8} />
           <span>Help & setup</span>
+        </button>
+        <button
+          className={page === "settings" ? "nav-item active" : "nav-item"}
+          onClick={() => onNavigate("settings")}
+        >
+          <Settings size={18} strokeWidth={1.8} />
+          <span>Settings</span>
         </button>
         <button className="app-exit" onClick={onExit}>
           <Power size={16} />
