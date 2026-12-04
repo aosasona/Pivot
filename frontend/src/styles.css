@@ -179,7 +179,7 @@ button {
   justify-content: flex-end;
   border-bottom: 1px solid var(--line);
 }
-.titlebar-routing-stop {
+.titlebar-routing-toggle {
   align-self: center;
   height: 24px;
   display: inline-flex;
@@ -193,16 +193,26 @@ button {
   cursor: pointer;
   font-size: calc(11px * var(--font-scale));
 }
-.titlebar-routing-stop:hover:not(:disabled) {
+.titlebar-routing-toggle.stop:hover:not(:disabled) {
   border-color: rgba(255, 107, 107, 0.5);
   background: rgba(255, 107, 107, 0.13);
   color: #ffd2cf;
 }
-.titlebar-routing-stop:disabled {
+.titlebar-routing-toggle.start {
+  border-color: rgba(198, 243, 107, 0.26);
+  background: rgba(198, 243, 107, 0.07);
+  color: #c6f36b;
+}
+.titlebar-routing-toggle.start:hover:not(:disabled) {
+  border-color: rgba(198, 243, 107, 0.5);
+  background: rgba(198, 243, 107, 0.13);
+  color: #e2ffab;
+}
+.titlebar-routing-toggle:disabled {
   cursor: wait;
   opacity: 0.55;
 }
-.titlebar-routing-stop svg {
+.titlebar-routing-toggle svg {
   width: 11px;
   height: 11px;
   fill: currentColor;

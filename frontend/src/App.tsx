@@ -1062,9 +1062,14 @@ export default function App() {
       <TitleBar
         onError={setNotice}
         onExit={() => setExitRequested(true)}
+        remappingVisible={snapshot.inputMode === "virtual"}
         remappingActive={snapshot.inputMode === "virtual" && routing.active}
-        remappingProfile={routing.profileName}
+        remappingProfile={routing.active ? routing.profileName : selected?.name}
+        canEnableRemapping={Boolean(selected)}
         busy={busy}
+        onEnableRemapping={() => {
+          if (selected) void activate(selected);
+        }}
         onDisableRemapping={() => void stopLiveRouting()}
       />
       <div className="app-shell">

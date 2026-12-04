@@ -1,19 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X } from "lucide-react";
+import { Minus, Play, Square, X } from "lucide-react";
 
 export function TitleBar({
   onError,
   onExit,
+  remappingVisible,
   remappingActive,
   remappingProfile,
+  canEnableRemapping,
   busy,
+  onEnableRemapping,
   onDisableRemapping,
 }: {
   onError: (message: string) => void;
   onExit: () => void;
+  remappingVisible: boolean;
   remappingActive: boolean;
   remappingProfile?: string | null;
+  canEnableRemapping: boolean;
   busy: boolean;
+  onEnableRemapping: () => void;
   onDisableRemapping: () => void;
 }) {
   const run = (action: () => Promise<void>) =>
@@ -34,20 +40,28 @@ export function TitleBar({
     >
       <div className="titlebar-sidebar-extension" data-tauri-drag-region />
       <div className="titlebar-actions">
-        {remappingActive && (
+        {remappingVisible && (
           <button
             type="button"
-            className="titlebar-routing-stop"
-            disabled={busy}
+            className={`titlebar-routing-toggle ${remappingActive ? "stop" : "start"}`}
+            disabled={busy || (!remappingActive && !canEnableRemapping)}
             title={
-              remappingProfile
-                ? `Stop live remapping for ${remappingProfile}`
-                : "Stop live remapping and release every virtual output"
+              remappingActive
+                ? remappingProfile
+                  ? `Stop live remapping for ${remappingProfile}`
+                  : "Stop live remapping and release every virtual output"
+                : remappingProfile
+                  ? `Start live remapping for ${remappingProfile}`
+                  : "Select a profile before enabling live remapping"
             }
-            onClick={onDisableRemapping}
+            onClick={
+              remappingActive ? onDisableRemapping : onEnableRemapping
+            }
           >
-            <Square />
-            <span>Disable remapping</span>
+            {remappingActive ? <Square /> : <Play />}
+            <span>
+              {remappingActive ? "Disable remapping" : "Enable remapping"}
+            </span>
           </button>
         )}
         <div className="window-controls">
