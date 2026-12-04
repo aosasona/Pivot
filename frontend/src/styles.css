@@ -173,13 +173,7 @@ button {
 .titlebar-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
   padding-left: 12px;
-  color: #aaaaaa;
-  font:
-    600 11px "Segoe UI Variable Display",
-    sans-serif;
-  letter-spacing: 0.15px;
 }
 .titlebar-brand img {
   width: 19px;

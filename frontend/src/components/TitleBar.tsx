@@ -34,7 +34,6 @@ export function TitleBar({
     >
       <div className="titlebar-brand" data-tauri-drag-region>
         <img src="/app-icon.png" alt="" />
-        <span data-tauri-drag-region>Pivot</span>
       </div>
       <div className="titlebar-actions">
         {remappingActive && (

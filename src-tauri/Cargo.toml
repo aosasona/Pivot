@@ -41,6 +41,7 @@ windows = { version = "0.58", features = [
     "Gaming_Input",
     "Win32_Foundation",
     "Win32_Devices_FunctionDiscovery",
+    "Win32_Graphics_Dwm",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_System_Com",

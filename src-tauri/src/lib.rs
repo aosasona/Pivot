@@ -32,6 +32,7 @@ use uuid::Uuid;
 mod audio;
 mod diagnostics;
 mod lmu_process;
+mod window_style;
 
 #[cfg(target_os = "windows")]
 use lmukit_virtual::{
@@ -6321,6 +6322,12 @@ pub fn run() {
             status: ac_context_status,
         })
         .setup(move |app| {
+            #[cfg(target_os = "windows")]
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(error) = window_style::square_corners(&window) {
+                    diagnostics::warn("window.square-corners.failed", error);
+                }
+            }
             setup_tray(app)?;
             let audio_handle = app.handle().clone();
             app.state::<AudioState>().0.set_change_notifier(move || {
