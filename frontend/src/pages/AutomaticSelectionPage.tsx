@@ -175,14 +175,17 @@ export function AutomaticSelectionPage({
       </header>
 
       <div className="automatic-selection-summary">
-        <div>
+        <div className="automatic-selection-count">
           <strong>{configuredCount}</strong>
-          <span>assigned</span>
+          <span>defaults assigned</span>
         </div>
-        <p>
-          Pick any profile below. If it does not already carry the matching tag,
-          Pivot adds it automatically.
-        </p>
+        <div className="automatic-selection-summary-copy">
+          <strong>Choose the profile for each class</strong>
+          <p>
+            Select any profile below. Pivot adds the matching tag automatically
+            when needed.
+          </p>
+        </div>
       </div>
 
       {error && <div className="virtual-error">{error}</div>}
