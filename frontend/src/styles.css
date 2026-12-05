@@ -3427,7 +3427,9 @@ textarea,
 }
 .settings-section-tabs {
   display: flex;
+  flex-direction: row;
   align-items: stretch;
+  gap: 0;
   min-width: 0;
   overflow-x: auto;
   border: 1px solid var(--line);
