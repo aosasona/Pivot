@@ -342,10 +342,11 @@ button {
   text-transform: uppercase;
   letter-spacing: 1px;
 }
-.workspace-switcher-menu button {
+.workspace-switcher-menu > button,
+.workspace-switcher-option > button:first-child {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   padding: 9px 8px;
@@ -354,11 +355,13 @@ button {
   color: #aaaaaa;
   text-align: left;
 }
-.workspace-switcher-menu button > span {
+.workspace-switcher-menu > button > span,
+.workspace-switcher-option > button:first-child > span {
   min-width: 0;
 }
-.workspace-switcher-menu button:hover,
-.workspace-switcher-menu button.active {
+.workspace-switcher-menu > button:hover,
+.workspace-switcher-option > button:first-child:hover,
+.workspace-switcher-option > button:first-child.active {
   background: #202020;
   color: #eeeeee;
 }
@@ -366,9 +369,103 @@ button {
   display: block;
   font-size: calc(12px * var(--font-scale));
 }
-.workspace-switcher-menu button > svg {
+.workspace-switcher-menu > button > svg,
+.workspace-switcher-option > button:first-child > svg {
   width: 15px;
   color: var(--lime);
+}
+.workspace-switcher-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.workspace-switcher-option > button:first-child > span {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: #777;
+}
+.workspace-switcher-option > button:first-child > span svg {
+  width: 14px;
+}
+.workspace-switcher-option-actions {
+  display: flex;
+  padding-right: 3px;
+  opacity: 0;
+}
+.workspace-switcher-option:hover .workspace-switcher-option-actions,
+.workspace-switcher-option:focus-within .workspace-switcher-option-actions {
+  opacity: 1;
+}
+.workspace-switcher-option-actions button {
+  width: 27px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #777;
+}
+.workspace-switcher-option-actions button:hover {
+  background: #292929;
+  color: #eee;
+}
+.workspace-switcher-option-actions button:last-child:hover {
+  color: #ef9a91;
+}
+.workspace-switcher-option-actions svg {
+  width: 13px;
+}
+.workspace-switcher-menu > .workspace-switcher-add {
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+  color: var(--lime);
+}
+.workspace-editor-dialog {
+  position: relative;
+  width: min(450px, 100%);
+  padding: 25px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #151515;
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.65);
+}
+.workspace-editor-dialog h2 {
+  margin: 7px 34px 8px 0;
+  font-size: calc(20px * var(--font-scale));
+}
+.workspace-editor-dialog > p {
+  margin: 0 0 19px;
+  color: #8d8d8d;
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.6;
+}
+.workspace-editor-dialog > label {
+  display: grid;
+  gap: 7px;
+  color: #aaa;
+  font-size: calc(11px * var(--font-scale));
+}
+.workspace-editor-dialog > label input {
+  width: 100%;
+}
+.workspace-editor-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 2px solid #ef9a91;
+  background: rgba(239, 154, 145, 0.08);
+  color: #e7aaa4;
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.5;
+}
+.workspace-editor-dialog > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 22px;
 }
 nav {
   display: flex;

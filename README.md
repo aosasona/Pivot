@@ -34,7 +34,7 @@ _Assetto Corsa keeps its profiles and named actions separate while reusing the g
 
 ## Current features
 
-- Switch between isolated Le Mans Ultimate and Assetto Corsa workspaces. Existing profiles migrate to LMU automatically, while wheels and managed images remain shared.
+- Switch between isolated Le Mans Ultimate and Assetto Corsa workspaces or create a custom workspace for another simulator or application. Existing profiles migrate to LMU automatically, while wheels and managed images remain shared.
 - Capture LMU's live `direct input.json` as a named profile.
 - Import validated preset JSON files by file picker or drag and drop.
 - Activate a saved profile for LMU's next launch, always backing up the live file first.
@@ -72,7 +72,9 @@ Virtual Input Mode is optional and requires the user to install and configure [v
 
 ### Workspaces and Assetto Corsa
 
-Use the workspace selector below the Pivot logo to switch sims. Switching always stops live routing and releases every vJoy output first. Profiles, mappings, keyboard shortcuts, and the selected profile are shown for the active workspace; the wheel library remains shared.
+Use the workspace selector at the top of the sidebar to switch sims. Switching always stops live routing and releases every vJoy output first. Profiles, mappings, keyboard shortcuts, and the selected profile are shown for the active workspace; the wheel library remains shared.
+
+Choose **New workspace** to create a clean Virtual Input workspace for another simulator or application. Custom workspaces have independent named virtual actions and profiles without LMU or Assetto Corsa game-context detection. They can be renamed from the selector and deleted once their profiles have been removed; the two built-in workspaces cannot be renamed or deleted.
 
 Assetto Corsa uses the existing button-only Virtual Input engine and a one-time binding flow:
 

@@ -63,6 +63,10 @@ export function VirtualInputPage({
   workspaceKind: Workspace["kind"];
 }) {
   const isLmu = workspaceKind === "le_mans_ultimate";
+  const setupTarget =
+    workspaceKind === "assetto_corsa" ? "Assetto Corsa" : "the target app";
+  const setupTargetShort =
+    workspaceKind === "assetto_corsa" ? "AC" : "the target app";
   const [devices, setDevices] = useState<VirtualBindingDevice[]>([]);
   const [selectedKey, setSelectedKey] = useState("");
   const [actions, setActions] = useState<VirtualAction[]>([]);
@@ -180,11 +184,11 @@ export function VirtualInputPage({
       setSetupError(null);
       if (announce) {
         onNotice(
-          `Sent vJoy B${pulse.virtualButton} to ${isLmu ? "LMU" : "Assetto Corsa"}.`,
+          `Sent vJoy B${pulse.virtualButton} to ${isLmu ? "LMU" : setupTarget}.`,
         );
       }
     },
-    [isLmu, onNotice],
+    [isLmu, onNotice, setupTarget],
   );
 
   const refreshManualActions = useCallback(() => {
@@ -724,10 +728,13 @@ export function VirtualInputPage({
         <summary>
           <span>
             <strong>
-              One-time {isLmu ? "LMU" : "Assetto Corsa"} button setup
+              {workspaceKind === "generic"
+                ? "One-time virtual button setup"
+                : `One-time ${isLmu ? "LMU" : setupTarget} button setup`}
             </strong>
             <small>
-              Configure or change the vJoy buttons {isLmu ? "LMU" : "AC"}{" "}
+              Configure or change the vJoy buttons
+              {` ${isLmu ? "LMU" : setupTargetShort} `}
               receives
             </small>
           </span>
@@ -737,9 +744,7 @@ export function VirtualInputPage({
           <header className="virtual-wizard-header">
             <div>
               <span className="eyebrow">One-time setup</span>
-              <h2>
-                Teach {isLmu ? "LMU" : "Assetto Corsa"} the virtual buttons
-              </h2>
+              <h2>Teach {isLmu ? "LMU" : setupTarget} the virtual buttons</h2>
               <p>
                 Pivot advances through unused buttons and never edits the
                 game&apos;s files.
@@ -760,7 +765,7 @@ export function VirtualInputPage({
                 <small>
                   {isLmu
                     ? "Choose the action you want to bind."
-                    : "Use the same name you see in Assetto Corsa."}
+                    : `Use the same name you see in ${setupTarget}.`}
                 </small>
               </span>
             </div>
@@ -768,7 +773,7 @@ export function VirtualInputPage({
               <b>2</b>
               <span>
                 <strong>
-                  {isLmu ? "Send the next button" : "Listen in Assetto Corsa"}
+                  {isLmu ? "Send the next button" : `Listen in ${setupTarget}`}
                 </strong>
                 <small>
                   {isLmu ? (
@@ -776,7 +781,7 @@ export function VirtualInputPage({
                       Press <kbd>Ctrl Alt V</kbd> or use Send below.
                     </>
                   ) : (
-                    "Open AC's binding control and make it wait for input."
+                    `Open ${setupTarget}'s binding control and make it wait for input.`
                   )}
                 </small>
               </span>
@@ -790,8 +795,8 @@ export function VirtualInputPage({
                     "Pivot names only bindings LMU actually saved."
                   ) : (
                     <>
-                      Press <kbd>Ctrl Alt V</kbd>, confirm AC accepted it, then
-                      name the next action.
+                      Press <kbd>Ctrl Alt V</kbd>, confirm the target accepted
+                      it, then name the next action.
                     </>
                   )}
                 </small>
@@ -811,7 +816,7 @@ export function VirtualInputPage({
                         Device 1 has only {setup.buttonCount} virtual buttons
                       </strong>
                       <small>
-                        Close {isLmu ? "LMU" : "Assetto Corsa"} and Pivot, open
+                        Close {isLmu ? "LMU" : setupTarget} and Pivot, open
                         Configure vJoy, set Buttons to
                         {` ${RECOMMENDED_VJOY_BUTTON_COUNT}`}, apply the change,
                         then reopen both apps. Windows may re-enumerate the
@@ -824,7 +829,11 @@ export function VirtualInputPage({
                 {!isLmu && (
                   <div className="virtual-manual-create virtual-setup-action">
                     <label>
-                      <span>Assetto Corsa action name</span>
+                      <span>
+                        {workspaceKind === "assetto_corsa"
+                          ? "Assetto Corsa action name"
+                          : "Action name"}
+                      </span>
                       <input
                         type="text"
                         maxLength={120}

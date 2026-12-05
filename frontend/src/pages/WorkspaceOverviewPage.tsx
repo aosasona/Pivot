@@ -29,14 +29,16 @@ export function WorkspaceOverviewPage({
   onResumeAutoProfileSelection: () => void;
   onNavigate: (page: Page) => void;
 }) {
+  const isGeneric = workspace.kind === "generic";
   return (
     <section className="workspace-overview">
       <header className="workspace-overview-hero panel">
         <span className="eyebrow">Active workspace</span>
         <h2>{workspace.name}</h2>
         <p>
-          Profiles and physical mappings here are separate from Le Mans
-          Ultimate. Your wheel library remains available across every workspace.
+          {isGeneric
+            ? "Keep this app or simulator's profiles, virtual actions, and physical mappings together. Your wheel library remains shared."
+            : "Profiles and physical mappings here are separate from Le Mans Ultimate. Your wheel library remains available across every workspace."}
         </p>
         <div className="workspace-overview-status">
           <span>
@@ -51,61 +53,67 @@ export function WorkspaceOverviewPage({
         </div>
       </header>
 
-      <section className="panel car-context-card">
-        <div className="car-context-heading">
-          <div>
-            <span className="eyebrow">Live car detection</span>
-            <h3>{carContext.carName ?? "Waiting for Assetto Corsa"}</h3>
-            <p>{carContext.message}</p>
-          </div>
-          <span className={carContext.connected ? "status-good" : "status-warn"}>
-            {carContext.connected ? carContext.sessionState : "Offline"}
-          </span>
-        </div>
-        <div className="profile-tags compact-tags">
-          {carContext.tags.map((tag) => (
-            <span className="custom-tag" key={tag}>
-              {tag}
+      {!isGeneric && (
+        <section className="panel car-context-card">
+          <div className="car-context-heading">
+            <div>
+              <span className="eyebrow">Live car detection</span>
+              <h3>{carContext.carName ?? "Waiting for Assetto Corsa"}</h3>
+              <p>{carContext.message}</p>
+            </div>
+            <span
+              className={carContext.connected ? "status-good" : "status-warn"}
+            >
+              {carContext.connected ? carContext.sessionState : "Offline"}
             </span>
-          ))}
-          {carContext.connected && !carContext.tags.length && (
-            <span className="generic-tag">No car tags found</span>
-          )}
-        </div>
-        <div className="car-context-footer">
-          <div>
-            <strong>Automatic car-tag switching</strong>
-            <span>{autoProfileSelection.message}</span>
           </div>
-          <div className="car-context-actions">
-            {autoProfileSelection.enabled && autoProfileSelection.paused && (
-              <button
-                type="button"
-                className="secondary compact"
-                disabled={busy}
-                onClick={onResumeAutoProfileSelection}
-              >
-                Resume Auto
-              </button>
+          <div className="profile-tags compact-tags">
+            {carContext.tags.map((tag) => (
+              <span className="custom-tag" key={tag}>
+                {tag}
+              </span>
+            ))}
+            {carContext.connected && !carContext.tags.length && (
+              <span className="generic-tag">No car tags found</span>
             )}
-            <label className="inline-switch">
-              <span>Auto-select</span>
-              <input
-                type="checkbox"
-                checked={autoProfileSelection.enabled}
-                disabled={busy}
-                onChange={(event) =>
-                  onSetAutoProfileSelection(event.target.checked)
-                }
-              />
-            </label>
           </div>
-        </div>
-      </section>
+          <div className="car-context-footer">
+            <div>
+              <strong>Automatic car-tag switching</strong>
+              <span>{autoProfileSelection.message}</span>
+            </div>
+            <div className="car-context-actions">
+              {autoProfileSelection.enabled && autoProfileSelection.paused && (
+                <button
+                  type="button"
+                  className="secondary compact"
+                  disabled={busy}
+                  onClick={onResumeAutoProfileSelection}
+                >
+                  Resume Auto
+                </button>
+              )}
+              <label className="inline-switch">
+                <span>Auto-select</span>
+                <input
+                  type="checkbox"
+                  checked={autoProfileSelection.enabled}
+                  disabled={busy}
+                  onChange={(event) =>
+                    onSetAutoProfileSelection(event.target.checked)
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="workspace-overview-steps panel">
         <header>
-          <span className="eyebrow">Assetto Corsa setup</span>
+          <span className="eyebrow">
+            {isGeneric ? "Workspace setup" : "Assetto Corsa setup"}
+          </span>
           <h3>Build this workspace in three steps</h3>
         </header>
         <button type="button" onClick={() => onNavigate("profiles")}>
@@ -120,9 +128,13 @@ export function WorkspaceOverviewPage({
           <Workflow />
           <span>
             <b>2</b>
-            <strong>Register AC actions</strong>
+            <strong>
+              {isGeneric ? "Register virtual actions" : "Register AC actions"}
+            </strong>
             <small>
-              Name a virtual action and send its vJoy button while AC listens.
+              {isGeneric
+                ? "Name the actions that the target app should receive."
+                : "Name a virtual action and send its vJoy button while AC listens."}
             </small>
           </span>
         </button>
@@ -137,12 +149,15 @@ export function WorkspaceOverviewPage({
       </div>
 
       <div className="workspace-overview-note panel">
-        <strong>Car-tag switching is read-only</strong>
+        <strong>
+          {isGeneric
+            ? "Independent virtual controls"
+            : "Car-tag switching is read-only"}
+        </strong>
         <p>
-          Pivot reads the active car ID from AC shared memory and its tags from
-          ui_car.json. It does not edit Assetto Corsa or Content Manager. AC
-          must still be taught the vJoy buttons once, and the game remains
-          responsible for steering, pedals and force feedback.
+          {isGeneric
+            ? "This workspace has its own action catalogue and profiles. Teach the target app its vJoy buttons once, then use Pivot profiles to map your physical controls."
+            : "Pivot reads the active car ID from AC shared memory and its tags from ui_car.json. It does not edit Assetto Corsa or Content Manager. AC must still be taught the vJoy buttons once, and the game remains responsible for steering, pedals and force feedback."}
         </p>
       </div>
     </section>

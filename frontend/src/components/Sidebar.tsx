@@ -44,6 +44,9 @@ export function Sidebar({
   busy,
   update,
   onWorkspaceChange,
+  onWorkspaceCreate,
+  onWorkspaceRename,
+  onWorkspaceDelete,
   onNavigate,
   onReviewUpdate,
   onExit,
@@ -56,6 +59,9 @@ export function Sidebar({
   busy: boolean;
   update: AppUpdateState;
   onWorkspaceChange: (workspaceId: string) => void;
+  onWorkspaceCreate: (name: string) => Promise<void>;
+  onWorkspaceRename: (workspaceId: string, name: string) => Promise<void>;
+  onWorkspaceDelete: (workspace: Workspace) => Promise<void>;
   onNavigate: (page: Page) => void;
   onReviewUpdate: () => void;
   onExit: () => void;
@@ -67,12 +73,16 @@ export function Sidebar({
         activeId={activeWorkspaceId}
         busy={busy}
         onChange={onWorkspaceChange}
+        onCreate={onWorkspaceCreate}
+        onRename={onWorkspaceRename}
+        onDelete={onWorkspaceDelete}
       />
       <nav>
         {sections.map((section) => {
           const visible = section.items.filter(
             ([id]) =>
-              id !== "game" || activeWorkspaceKind === "le_mans_ultimate",
+              (id !== "game" || activeWorkspaceKind === "le_mans_ultimate") &&
+              (id !== "automatic" || activeWorkspaceKind !== "generic"),
           );
           if (visible.length === 0) return null;
           return (

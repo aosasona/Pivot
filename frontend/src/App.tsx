@@ -27,6 +27,7 @@ import type {
   VirtualProfileReadiness,
   VirtualRoutingStatus,
   Wheel,
+  Workspace,
 } from "./models";
 import {
   emptyAutoProfileSelectionStatus,
@@ -625,6 +626,9 @@ export default function App() {
       )
     )
       return;
+    const workspace = snapshot.workspaces.find(
+      (candidate) => candidate.id === workspaceId,
+    );
     void withBusy(async () => {
       await invoke("set_active_workspace", { workspaceId });
       setSelectedId(null);
@@ -632,15 +636,65 @@ export default function App() {
       setProfileDocumentBaseline(null);
       setGameSettings(null);
       setGameSettingsBaseline(null);
-      if (page === "game") setPage("home");
+      if (
+        page === "game" ||
+        (page === "automatic" && workspace?.kind === "generic")
+      )
+        setPage("home");
       await refresh();
-      const workspace = snapshot.workspaces.find(
-        (candidate) => candidate.id === workspaceId,
-      );
       setNotice(
         `${workspace?.name ?? "Workspace"} selected. Live remapping was stopped safely.`,
       );
     });
+  };
+  const createWorkspace = async (name: string) => {
+    setBusy(true);
+    try {
+      await invoke<Workspace>("create_workspace", { name });
+      setSelectedId(null);
+      setProfileDocument(null);
+      setProfileDocumentBaseline(null);
+      setGameSettings(null);
+      setGameSettingsBaseline(null);
+      setPage("home");
+      await refresh();
+      setNotice(
+        `${name.trim()} created. Add a profile or register its virtual actions.`,
+      );
+    } catch (error) {
+      setNotice(String(error));
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const renameWorkspace = async (workspaceId: string, name: string) => {
+    setBusy(true);
+    try {
+      await invoke<Workspace>("rename_workspace", { workspaceId, name });
+      await refresh();
+      setNotice(`Workspace renamed to ${name.trim()}.`);
+    } catch (error) {
+      setNotice(String(error));
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteWorkspace = async (workspace: Workspace) => {
+    setBusy(true);
+    try {
+      await invoke("delete_workspace", { workspaceId: workspace.id });
+      setSelectedId(null);
+      setPage("home");
+      await refresh();
+      setNotice(`${workspace.name} deleted.`);
+    } catch (error) {
+      setNotice(String(error));
+      throw error;
+    } finally {
+      setBusy(false);
+    }
   };
   const stopLiveRouting = () =>
     withBusy(async () => {
@@ -1082,6 +1136,9 @@ export default function App() {
           busy={busy}
           update={updater.state}
           onWorkspaceChange={changeWorkspace}
+          onWorkspaceCreate={createWorkspace}
+          onWorkspaceRename={renameWorkspace}
+          onWorkspaceDelete={deleteWorkspace}
           onNavigate={navigate}
           onReviewUpdate={reviewUpdate}
           onExit={() => setExitRequested(true)}

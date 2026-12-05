@@ -21,7 +21,7 @@ export function ProfileTagPicker({
   customTags: string[];
   onChange: (tags: Tags) => void;
   classNameFor: (tag: string) => string;
-  mode?: "classes-and-custom" | "car-tags";
+  mode?: "classes-and-custom" | "car-tags" | "custom";
 }) {
   const [query, setQuery] = useState("");
   const [availableCustomTags, setAvailableCustomTags] = useState(customTags);
@@ -30,13 +30,17 @@ export function ProfileTagPicker({
   const normalizedQuery = query.trim().toLowerCase();
   const displayTag = (tag: string) =>
     mode === "car-tags" ? tag : displayClassTag(tag);
-  const selected = [...classTags, ...customTags];
+  const selected =
+    mode === "custom" ? customTags : [...classTags, ...customTags];
   const availableClasses = Array.from(new Set([...classOptions, ...classTags]));
-  const visibleClasses = availableClasses.filter(
-    (tag) =>
-      tag.toLowerCase().includes(normalizedQuery) ||
-      displayTag(tag).toLowerCase().includes(normalizedQuery),
-  );
+  const visibleClasses =
+    mode === "custom"
+      ? []
+      : availableClasses.filter(
+          (tag) =>
+            tag.toLowerCase().includes(normalizedQuery) ||
+            displayTag(tag).toLowerCase().includes(normalizedQuery),
+        );
   const visibleCustomTags =
     mode === "car-tags"
       ? []
@@ -79,7 +83,9 @@ export function ProfileTagPicker({
 
   return (
     <div className="tag-picker profile-tag-picker">
-      <span>{mode === "car-tags" ? "Assetto Corsa car tags" : "Profile tags"}</span>
+      <span>
+        {mode === "car-tags" ? "Assetto Corsa car tags" : "Profile tags"}
+      </span>
       <details
         ref={details}
         onToggle={(event) => positionDropdown(event.currentTarget, 300)}
@@ -91,10 +97,14 @@ export function ProfileTagPicker({
             }
           >
             {selected.length
-              ? [...classTags.map(displayTag), ...customTags].join(", ")
+              ? mode === "custom"
+                ? customTags.join(", ")
+                : [...classTags.map(displayTag), ...customTags].join(", ")
               : mode === "car-tags"
                 ? "Manual only — no matching car tags"
-                : "Generic — no class restrictions"}
+                : mode === "custom"
+                  ? "No tags"
+                  : "Generic — no class restrictions"}
           </span>
           <ChevronDown size={16} />
         </summary>
@@ -106,7 +116,9 @@ export function ProfileTagPicker({
               placeholder={
                 mode === "car-tags"
                   ? "Enter an exact AC car tag…"
-                  : "Find or create a tag…"
+                  : mode === "custom"
+                    ? "Find or create a profile tag…"
+                    : "Find or create a tag…"
               }
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -138,7 +150,9 @@ export function ProfileTagPicker({
             )}
             {visibleCustomTags.length > 0 && (
               <section>
-                <span className="tag-picker-section-label">Custom tags</span>
+                <span className="tag-picker-section-label">
+                  {mode === "custom" ? "Tags" : "Custom tags"}
+                </span>
                 {visibleCustomTags.map((tag) => (
                   <button
                     type="button"
@@ -173,7 +187,9 @@ export function ProfileTagPicker({
       <small>
         {mode === "car-tags"
           ? "Use exact tags from the car's ui_car.json. Any matching tag can select this profile automatically."
-          : "Choose any relevant car classes, or type to create your own tag."}
+          : mode === "custom"
+            ? "Optional labels to help organise profiles in this workspace."
+            : "Choose any relevant car classes, or type to create your own tag."}
       </small>
     </div>
   );

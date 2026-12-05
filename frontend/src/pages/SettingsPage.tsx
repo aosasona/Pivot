@@ -122,6 +122,7 @@ export function SettingsPage(props: Props) {
     onBrowse,
   } = props;
   const isLmu = workspaceKind === "le_mans_ultimate";
+  const isAssettoCorsa = workspaceKind === "assetto_corsa";
   const [draftScale, setDraftScale] = useState(fontScale);
   const [bindings, setBindings] = useState(configPath);
   const [gameSettings, setGameSettings] = useState(settingsPath);
@@ -561,7 +562,7 @@ export function SettingsPage(props: Props) {
         </section>
       )}
 
-      {!isLmu && (
+      {isAssettoCorsa && (
         <section className="settings-card">
           <SettingsHeading
             icon={<FolderOpen />}

@@ -142,6 +142,7 @@ export function ProfilesPage(props: Props) {
     onSaveProfileDocument,
   } = props;
   const isLmu = workspaceKind === "le_mans_ultimate";
+  const isGeneric = workspaceKind === "generic";
   const legacyMode = isLmu && inputMode === "legacy";
   const selectedIsLive =
     !legacyMode && routing.active && routing.profileId === selected?.id;
@@ -245,7 +246,7 @@ export function ProfilesPage(props: Props) {
             onChange={setWheelFilter}
           />
           <SearchSelect
-            label={isLmu ? "Class" : "Car tag"}
+            label={isLmu ? "Class" : isGeneric ? "Tag" : "Car tag"}
             value={classFilter}
             options={classTags}
             formatOption={isLmu ? displayClassTag : undefined}
@@ -491,6 +492,7 @@ export function ProfilesPage(props: Props) {
                   onCreateWheel={onCreateWheel}
                   onAssignWheel={onAssignWheel}
                   isLmu={isLmu}
+                  isGeneric={isGeneric}
                 />
                 {isLmu && (
                   <div className="profile-devices-head">
@@ -605,6 +607,7 @@ function CategoryEditor({
   onCreateWheel,
   onAssignWheel,
   isLmu,
+  isGeneric,
 }: {
   profile: Profile;
   wheels: Wheel[];
@@ -613,6 +616,7 @@ function CategoryEditor({
   onCreateWheel: Props["onCreateWheel"];
   onAssignWheel: Props["onAssignWheel"];
   isLmu: boolean;
+  isGeneric: boolean;
 }) {
   const [creatingWheel, setCreatingWheel] = useState(false);
   const [profileName, setProfileName] = useState(profile.name);
@@ -709,7 +713,9 @@ function CategoryEditor({
             setCustomTags(tags.customTags);
           }}
           classNameFor={(tag) => `class-${classSlug(tag)}`}
-          mode={isLmu ? "classes-and-custom" : "car-tags"}
+          mode={
+            isLmu ? "classes-and-custom" : isGeneric ? "custom" : "car-tags"
+          }
         />
       </div>
       <button
