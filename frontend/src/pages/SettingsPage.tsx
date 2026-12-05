@@ -15,6 +15,8 @@ import {
   Plus,
   PlusCircle,
   RefreshCw,
+  Rocket,
+  Settings2,
   Trash2,
   Type,
   Upload,
@@ -99,6 +101,13 @@ type CompanionAppIssue = {
   message: string;
 };
 
+type SettingsSection =
+  | "general"
+  | "launch"
+  | "data"
+  | "diagnostics"
+  | "compatibility";
+
 export function SettingsPage(props: Props) {
   const {
     fontScale,
@@ -128,6 +137,7 @@ export function SettingsPage(props: Props) {
   } = props;
   const isLmu = workspaceKind === "le_mans_ultimate";
   const isAssettoCorsa = workspaceKind === "assetto_corsa";
+  const hasGameSettings = isLmu || isAssettoCorsa;
   const [draftScale, setDraftScale] = useState(fontScale);
   const [bindings, setBindings] = useState(configPath);
   const [gameSettings, setGameSettings] = useState(settingsPath);
@@ -163,6 +173,8 @@ export function SettingsPage(props: Props) {
   const [importBusy, setImportBusy] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [activeSection, setActiveSection] =
+    useState<SettingsSection>("general");
   const suspendAutosave = useRef(false);
   const saveRevision = useRef(0);
   const saveSettings = useRef(onSaveSettings);
@@ -182,6 +194,14 @@ export function SettingsPage(props: Props) {
 
   useEffect(() => setDraftScale(fontScale), [fontScale]);
   useEffect(() => setAssettoRoot(assettoCorsaPath), [assettoCorsaPath]);
+  useEffect(() => {
+    if (
+      (activeSection === "launch" && !hasGameSettings) ||
+      (activeSection === "compatibility" && !isLmu)
+    ) {
+      setActiveSection("general");
+    }
+  }, [activeSection, hasGameSettings, isLmu]);
   useEffect(() => {
     saveSettings.current = onSaveSettings;
   }, [onSaveSettings]);
@@ -483,84 +503,165 @@ export function SettingsPage(props: Props) {
 
   return (
     <section className="settings-page settings-stack">
-      <section className="settings-card">
-        <SettingsHeading icon={<Type />} eyebrow="Appearance" title="Text size">
-          Scale every font in Pivot without changing your Windows settings.
-        </SettingsHeading>
-        <div className="font-scale-control">
-          <button
-            type="button"
-            aria-label="Decrease text size"
-            disabled={busy || draftScale <= MIN_SCALE}
-            onClick={() => {
-              const next = Math.max(MIN_SCALE, draftScale - STEP);
-              previewScale(next);
-              onSaveFontScale(next);
-            }}
-          >
-            <Minus />
-          </button>
-          <input
-            type="range"
-            min={MIN_SCALE}
-            max={MAX_SCALE}
-            step={STEP}
-            value={draftScale}
-            style={
-              {
-                "--range-progress": `${((draftScale - MIN_SCALE) / (MAX_SCALE - MIN_SCALE)) * 100}%`,
-              } as CSSProperties
-            }
-            aria-label="Text size"
-            onChange={(event) => previewScale(Number(event.target.value))}
-            onPointerUp={() => onSaveFontScale(draftScale)}
-            onKeyUp={() => onSaveFontScale(draftScale)}
-            onBlur={() => onSaveFontScale(draftScale)}
-          />
-          <button
-            type="button"
-            aria-label="Increase text size"
-            disabled={busy || draftScale >= MAX_SCALE}
-            onClick={() => {
-              const next = Math.min(MAX_SCALE, draftScale + STEP);
-              previewScale(next);
-              onSaveFontScale(next);
-            }}
-          >
-            <Plus />
-          </button>
-          <strong>{Math.round(draftScale * 100)}%</strong>
+      <header className="settings-page-header">
+        <div>
+          <span className="eyebrow">Pivot preferences</span>
+          <h1>Settings</h1>
+          <p>
+            Keep the everyday controls close and the compatibility tools out of
+            the way.
+          </p>
         </div>
-      </section>
+        <span className={`autosave-state ${saveState}`}>
+          {saveState === "saved" && <Check />}
+          {(saveState === "pending" || saveState === "saving") && (
+            <LoaderCircle className="spin" />
+          )}
+          {saveState === "error" && <AlertCircle />}
+          {saveState === "saved"
+            ? "Settings saved"
+            : saveState === "pending"
+              ? "Changes pending…"
+              : saveState === "saving"
+                ? "Saving…"
+                : "Save failed"}
+        </span>
+      </header>
 
-      <section className="settings-card">
-        <SettingsHeading
-          icon={<LayoutGrid />}
-          eyebrow="Appearance"
-          title="Profile workspace"
+      <nav className="settings-section-tabs" aria-label="Settings sections">
+        <button
+          type="button"
+          className={activeSection === "general" ? "active" : ""}
+          onClick={() => setActiveSection("general")}
         >
-          Choose how your garage and selected profile share the available space.
-        </SettingsHeading>
-        <label className="settings-toggle-row">
-          <span>
-            <strong>Use the classic sidebar layout</strong>
-            <small>
-              Places the garage in a vertical list beside the profile editor.
-              Leave this off for the new image-led garage.
-            </small>
-          </span>
-          <input
-            type="checkbox"
-            checked={classicProfileLayout}
-            disabled={busy}
-            onChange={(event) =>
-              onSetClassicProfileLayout(event.target.checked)
-            }
-          />
-        </label>
-      </section>
+          <Settings2 />
+          <span>General</span>
+        </button>
+        {hasGameSettings && (
+          <button
+            type="button"
+            className={activeSection === "launch" ? "active" : ""}
+            onClick={() => setActiveSection("launch")}
+          >
+            <Rocket />
+            <span>{isLmu ? "Game & apps" : "Game"}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className={activeSection === "data" ? "active" : ""}
+          onClick={() => setActiveSection("data")}
+        >
+          <Archive />
+          <span>Backup & updates</span>
+        </button>
+        <button
+          type="button"
+          className={activeSection === "diagnostics" ? "active" : ""}
+          onClick={() => setActiveSection("diagnostics")}
+        >
+          <Activity />
+          <span>Diagnostics</span>
+        </button>
+        {isLmu && (
+          <button
+            type="button"
+            className={activeSection === "compatibility" ? "active" : ""}
+            onClick={() => setActiveSection("compatibility")}
+          >
+            <Wrench />
+            <span>Compatibility</span>
+          </button>
+        )}
+      </nav>
 
-      {isLmu && (
+      {activeSection === "general" && (
+        <section className="settings-card">
+          <SettingsHeading
+            icon={<Type />}
+            eyebrow="Appearance"
+            title="Text size"
+          >
+            Scale every font in Pivot without changing your Windows settings.
+          </SettingsHeading>
+          <div className="font-scale-control">
+            <button
+              type="button"
+              aria-label="Decrease text size"
+              disabled={busy || draftScale <= MIN_SCALE}
+              onClick={() => {
+                const next = Math.max(MIN_SCALE, draftScale - STEP);
+                previewScale(next);
+                onSaveFontScale(next);
+              }}
+            >
+              <Minus />
+            </button>
+            <input
+              type="range"
+              min={MIN_SCALE}
+              max={MAX_SCALE}
+              step={STEP}
+              value={draftScale}
+              style={
+                {
+                  "--range-progress": `${((draftScale - MIN_SCALE) / (MAX_SCALE - MIN_SCALE)) * 100}%`,
+                } as CSSProperties
+              }
+              aria-label="Text size"
+              onChange={(event) => previewScale(Number(event.target.value))}
+              onPointerUp={() => onSaveFontScale(draftScale)}
+              onKeyUp={() => onSaveFontScale(draftScale)}
+              onBlur={() => onSaveFontScale(draftScale)}
+            />
+            <button
+              type="button"
+              aria-label="Increase text size"
+              disabled={busy || draftScale >= MAX_SCALE}
+              onClick={() => {
+                const next = Math.min(MAX_SCALE, draftScale + STEP);
+                previewScale(next);
+                onSaveFontScale(next);
+              }}
+            >
+              <Plus />
+            </button>
+            <strong>{Math.round(draftScale * 100)}%</strong>
+          </div>
+        </section>
+      )}
+
+      {activeSection === "general" && (
+        <section className="settings-card">
+          <SettingsHeading
+            icon={<LayoutGrid />}
+            eyebrow="Appearance"
+            title="Profile workspace"
+          >
+            Choose how your garage and selected profile share the available
+            space.
+          </SettingsHeading>
+          <label className="settings-toggle-row">
+            <span>
+              <strong>Use the classic sidebar layout</strong>
+              <small>
+                Places the garage in a vertical list beside the profile editor.
+                Leave this off for the new image-led garage.
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              checked={classicProfileLayout}
+              disabled={busy}
+              onChange={(event) =>
+                onSetClassicProfileLayout(event.target.checked)
+              }
+            />
+          </label>
+        </section>
+      )}
+
+      {activeSection === "launch" && isLmu && (
         <section className="settings-card">
           <SettingsHeading
             icon={<FileJson />}
@@ -594,7 +695,7 @@ export function SettingsPage(props: Props) {
         </section>
       )}
 
-      {isAssettoCorsa && (
+      {activeSection === "launch" && isAssettoCorsa && (
         <section className="settings-card">
           <SettingsHeading
             icon={<FolderOpen />}
@@ -645,70 +746,77 @@ export function SettingsPage(props: Props) {
         </section>
       )}
 
-      <section className="settings-card">
-        <SettingsHeading
-          icon={<Gamepad2 />}
-          eyebrow="Virtual input"
-          title="Live profile startup"
-        >
-          Optionally resume the most recently used live profile when Pivot
-          opens.
-        </SettingsHeading>
-        <label className="settings-toggle-row">
-          <span>
-            <strong>Start the last live profile automatically</strong>
-            <small>
-              Runs only when the global input method is Virtual Input. Pivot
-              leaves live remapping stopped if this is disabled.
-            </small>
-          </span>
-          <input
-            type="checkbox"
-            checked={autoStartVirtualProfile}
-            disabled={busy}
-            onChange={(event) => onSetVirtualAutoStart(event.target.checked)}
-          />
-        </label>
-      </section>
-
-      <section className="settings-card">
-        <SettingsHeading eyebrow="Shortcuts" title="Profile keyboard shortcuts">
-          Ctrl+Alt+Space opens Pivot. Assign Ctrl+Alt+1–9 for direct profile
-          access.
-        </SettingsHeading>
-        <div className="shortcut-list">
-          {profiles.map((profile) => (
-            <label key={profile.id}>
-              <span>{profile.name}</span>
-              <select
-                value={profile.hotkeySlot ?? ""}
-                onChange={(event) =>
-                  onSetHotkey(
-                    profile,
-                    event.target.value ? Number(event.target.value) : null,
-                  )
-                }
-              >
-                <option value="">No shortcut</option>
-                {Array.from({ length: 9 }, (_, index) => index + 1).map(
-                  (slot) => (
-                    <option value={slot} key={slot}>
-                      Ctrl Alt {slot}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-          ))}
-          {!profiles.length && (
-            <span className="settings-empty">
-              Create a profile before assigning shortcuts.
+      {activeSection === "general" && (
+        <section className="settings-card">
+          <SettingsHeading
+            icon={<Gamepad2 />}
+            eyebrow="Virtual input"
+            title="Live profile startup"
+          >
+            Optionally resume the most recently used live profile when Pivot
+            opens.
+          </SettingsHeading>
+          <label className="settings-toggle-row">
+            <span>
+              <strong>Start the last live profile automatically</strong>
+              <small>
+                Runs only when the global input method is Virtual Input. Pivot
+                leaves live remapping stopped if this is disabled.
+              </small>
             </span>
-          )}
-        </div>
-      </section>
+            <input
+              type="checkbox"
+              checked={autoStartVirtualProfile}
+              disabled={busy}
+              onChange={(event) => onSetVirtualAutoStart(event.target.checked)}
+            />
+          </label>
+        </section>
+      )}
 
-      {isLmu && (
+      {activeSection === "general" && (
+        <section className="settings-card">
+          <SettingsHeading
+            eyebrow="Shortcuts"
+            title="Profile keyboard shortcuts"
+          >
+            Ctrl+Alt+Space opens Pivot. Assign Ctrl+Alt+1–9 for direct profile
+            access.
+          </SettingsHeading>
+          <div className="shortcut-list">
+            {profiles.map((profile) => (
+              <label key={profile.id}>
+                <span>{profile.name}</span>
+                <select
+                  value={profile.hotkeySlot ?? ""}
+                  onChange={(event) =>
+                    onSetHotkey(
+                      profile,
+                      event.target.value ? Number(event.target.value) : null,
+                    )
+                  }
+                >
+                  <option value="">No shortcut</option>
+                  {Array.from({ length: 9 }, (_, index) => index + 1).map(
+                    (slot) => (
+                      <option value={slot} key={slot}>
+                        Ctrl Alt {slot}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+            ))}
+            {!profiles.length && (
+              <span className="settings-empty">
+                Create a profile before assigning shortcuts.
+              </span>
+            )}
+          </div>
+        </section>
+      )}
+
+      {activeSection === "launch" && isLmu && (
         <section className="settings-card">
           <SettingsHeading
             eyebrow="Launch setup"
@@ -883,20 +991,6 @@ export function SettingsPage(props: Props) {
               <PlusCircle /> Add app
             </button>
             <div>
-              <span className={`autosave-state ${saveState}`}>
-                {saveState === "saved" && <Check />}
-                {(saveState === "pending" || saveState === "saving") && (
-                  <LoaderCircle className="spin" />
-                )}
-                {saveState === "error" && <AlertCircle />}
-                {saveState === "saved"
-                  ? "Saved automatically"
-                  : saveState === "pending"
-                    ? "Waiting to save…"
-                    : saveState === "saving"
-                      ? "Saving…"
-                      : "Could not save"}
-              </span>
               <button
                 type="button"
                 className="primary"
@@ -919,53 +1013,55 @@ export function SettingsPage(props: Props) {
         </section>
       )}
 
-      <section className="settings-card settings-transfer-card">
-        <SettingsHeading
-          icon={<Archive />}
-          eyebrow="Backup & transfer"
-          title="Export Pivot settings"
-        >
-          Create one portable ZIP containing your profiles, mappings, shared
-          wheels, images, and app settings.
-        </SettingsHeading>
-        <div className="settings-transfer-row">
-          <span>
-            <strong>
-              {profiles.length} profile{profiles.length === 1 ? "" : "s"} and
-              all shared wheels
-            </strong>
-            <small>
-              Logs, recovery backups, game files, and vJoy are not included.
-              Paths may need to be selected again on the other PC.
-            </small>
-          </span>
-          <div className="settings-transfer-actions">
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy || exportBusy || importBusy}
-              onClick={() => void choosePortableImport()}
-            >
-              {importBusy ? <LoaderCircle className="spin" /> : <Upload />}
-              {importBusy ? "Importing…" : "Import settings ZIP"}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || exportBusy || importBusy}
-              onClick={() => void exportPortableSettings()}
-            >
-              {exportBusy ? <LoaderCircle className="spin" /> : <Download />}
-              {exportBusy ? "Creating backup…" : "Export settings ZIP"}
-            </button>
+      {activeSection === "data" && (
+        <section className="settings-card settings-transfer-card">
+          <SettingsHeading
+            icon={<Archive />}
+            eyebrow="Backup & transfer"
+            title="Export Pivot settings"
+          >
+            Create one portable ZIP containing your profiles, mappings, shared
+            wheels, images, and app settings.
+          </SettingsHeading>
+          <div className="settings-transfer-row">
+            <span>
+              <strong>
+                {profiles.length} profile{profiles.length === 1 ? "" : "s"} and
+                all shared wheels
+              </strong>
+              <small>
+                Logs, recovery backups, game files, and vJoy are not included.
+                Paths may need to be selected again on the other PC.
+              </small>
+            </span>
+            <div className="settings-transfer-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || exportBusy || importBusy}
+                onClick={() => void choosePortableImport()}
+              >
+                {importBusy ? <LoaderCircle className="spin" /> : <Upload />}
+                {importBusy ? "Importing…" : "Import settings ZIP"}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || exportBusy || importBusy}
+                onClick={() => void exportPortableSettings()}
+              >
+                {exportBusy ? <LoaderCircle className="spin" /> : <Download />}
+                {exportBusy ? "Creating backup…" : "Export settings ZIP"}
+              </button>
+            </div>
           </div>
-        </div>
-        {exportMessage && (
-          <div className="settings-transfer-message">{exportMessage}</div>
-        )}
-      </section>
+          {exportMessage && (
+            <div className="settings-transfer-message">{exportMessage}</div>
+          )}
+        </section>
+      )}
 
-      {isLmu && (
+      {activeSection === "compatibility" && isLmu && (
         <details className="settings-card legacy-compatibility-card">
           <summary>
             <span className="settings-icon">
@@ -1001,237 +1097,245 @@ export function SettingsPage(props: Props) {
         </details>
       )}
 
-      <section className="settings-card app-update-card">
-        <SettingsHeading
-          icon={<Download />}
-          eyebrow="Maintenance"
-          title="App updates"
-        >
-          Pivot checks GitHub Releases for signed updates. Installation never
-          changes your profiles or application-data identity.
-        </SettingsHeading>
-        <div className="app-update-summary">
-          <span>
-            <small>Installed version</small>
-            <strong>
-              {appUpdate.currentVersion
-                ? `Pivot ${appUpdate.currentVersion}`
-                : "Reading version…"}
-            </strong>
-          </span>
-          <span className={`app-update-status ${appUpdate.phase}`}>
-            {(appUpdate.phase === "checking" ||
-              appUpdate.phase === "downloading" ||
-              appUpdate.phase === "installing") && (
-              <LoaderCircle className="spin" />
-            )}
-            {appUpdate.phase === "current" && <Check />}
-            {appUpdate.phase === "available" && <Download />}
-            {appUpdate.phase === "error" && <AlertCircle />}
-            {appUpdate.phase === "idle"
-              ? "Automatic checks enabled"
-              : appUpdate.phase === "checking"
-                ? "Checking for updates…"
-                : appUpdate.phase === "current"
-                  ? "You have the latest version"
-                  : appUpdate.phase === "available"
-                    ? `Pivot ${appUpdate.availableVersion} is ready`
-                    : appUpdate.phase === "downloading"
-                      ? "Downloading update…"
-                      : appUpdate.phase === "installing"
-                        ? "Starting the installer…"
-                        : "Update check failed"}
-          </span>
-        </div>
-        {appUpdate.phase === "downloading" && (
-          <div className="app-update-progress">
-            <span
-              style={{
-                width: appUpdate.totalBytes
-                  ? `${Math.min(100, (appUpdate.downloadedBytes / appUpdate.totalBytes) * 100)}%`
-                  : "16%",
-              }}
-            />
-          </div>
-        )}
-        {appUpdate.availableVersion && appUpdate.notes && (
-          <div className="app-update-notes">
-            <strong>What changed</strong>
-            <p>{appUpdate.notes}</p>
-          </div>
-        )}
-        {appUpdate.error && (
-          <div className="app-update-error">{appUpdate.error}</div>
-        )}
-        <div className="app-update-actions">
-          <button
-            type="button"
-            className="secondary"
-            disabled={
-              appUpdate.phase === "checking" ||
-              appUpdate.phase === "downloading" ||
-              appUpdate.phase === "installing"
-            }
-            onClick={onCheckForUpdates}
+      {activeSection === "data" && (
+        <section className="settings-card app-update-card">
+          <SettingsHeading
+            icon={<Download />}
+            eyebrow="Maintenance"
+            title="App updates"
           >
-            <RefreshCw /> Check for updates
-          </button>
-          {appUpdate.availableVersion && (
+            Pivot checks GitHub Releases for signed updates. Installation never
+            changes your profiles or application-data identity.
+          </SettingsHeading>
+          <div className="app-update-summary">
+            <span>
+              <small>Installed version</small>
+              <strong>
+                {appUpdate.currentVersion
+                  ? `Pivot ${appUpdate.currentVersion}`
+                  : "Reading version…"}
+              </strong>
+            </span>
+            <span className={`app-update-status ${appUpdate.phase}`}>
+              {(appUpdate.phase === "checking" ||
+                appUpdate.phase === "downloading" ||
+                appUpdate.phase === "installing") && (
+                <LoaderCircle className="spin" />
+              )}
+              {appUpdate.phase === "current" && <Check />}
+              {appUpdate.phase === "available" && <Download />}
+              {appUpdate.phase === "error" && <AlertCircle />}
+              {appUpdate.phase === "idle"
+                ? "Automatic checks enabled"
+                : appUpdate.phase === "checking"
+                  ? "Checking for updates…"
+                  : appUpdate.phase === "current"
+                    ? "You have the latest version"
+                    : appUpdate.phase === "available"
+                      ? `Pivot ${appUpdate.availableVersion} is ready`
+                      : appUpdate.phase === "downloading"
+                        ? "Downloading update…"
+                        : appUpdate.phase === "installing"
+                          ? "Starting the installer…"
+                          : "Update check failed"}
+            </span>
+          </div>
+          {appUpdate.phase === "downloading" && (
+            <div className="app-update-progress">
+              <span
+                style={{
+                  width: appUpdate.totalBytes
+                    ? `${Math.min(100, (appUpdate.downloadedBytes / appUpdate.totalBytes) * 100)}%`
+                    : "16%",
+                }}
+              />
+            </div>
+          )}
+          {appUpdate.availableVersion && appUpdate.notes && (
+            <div className="app-update-notes">
+              <strong>What changed</strong>
+              <p>{appUpdate.notes}</p>
+            </div>
+          )}
+          {appUpdate.error && (
+            <div className="app-update-error">{appUpdate.error}</div>
+          )}
+          <div className="app-update-actions">
             <button
               type="button"
-              className="primary"
+              className="secondary"
               disabled={
+                appUpdate.phase === "checking" ||
                 appUpdate.phase === "downloading" ||
                 appUpdate.phase === "installing"
               }
-              onClick={onRequestUpdateInstall}
+              onClick={onCheckForUpdates}
             >
-              <Download /> Download and install
+              <RefreshCw /> Check for updates
             </button>
-          )}
-        </div>
-      </section>
+            {appUpdate.availableVersion && (
+              <button
+                type="button"
+                className="primary"
+                disabled={
+                  appUpdate.phase === "downloading" ||
+                  appUpdate.phase === "installing"
+                }
+                onClick={onRequestUpdateInstall}
+              >
+                <Download /> Download and install
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
-      <section className="settings-card diagnostics-card">
-        <SettingsHeading
-          icon={<Activity />}
-          eyebrow="Support"
-          title="Diagnostics and logs"
-        >
-          Check virtual-input health and create a privacy-redacted report when
-          something goes wrong.
-        </SettingsHeading>
-        {diagnostics ? (
-          <>
-            <div className="diagnostic-grid">
-              <span>
-                <small>Virtual input</small>
-                <strong className={diagnostics.routing.error ? "warning" : ""}>
-                  {diagnostics.virtualHealth}
-                </strong>
-              </span>
-              <span>
-                <small>Active profile</small>
-                <strong>{diagnostics.activeProfile ?? "None"}</strong>
-              </span>
-              <span>
-                <small>Input mode</small>
-                <strong>{diagnostics.inputMode}</strong>
-              </span>
-              <span>
-                <small>Controllers</small>
-                <strong>{diagnostics.devices.length} detected</strong>
-              </span>
-            </div>
-            <div className="diagnostic-log-row">
-              <span>
-                <small>Log storage</small>
-                <strong>
-                  {formatBytes(diagnostics.currentLogSize)} ·{" "}
-                  {diagnostics.retainedLogFiles} file
-                  {diagnostics.retainedLogFiles === 1 ? "" : "s"}
-                </strong>
-                <code>{diagnostics.logDirectory}</code>
-              </span>
-              <div>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={diagnosticsBusy}
-                  onClick={() => void loadDiagnostics()}
-                >
-                  <RefreshCw /> Refresh
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={diagnosticsBusy}
-                  onClick={() => void openLogs()}
-                >
-                  <FolderOpen /> Open logs folder
-                </button>
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={diagnosticsBusy}
-                  onClick={() => void exportDiagnostics()}
-                >
-                  {diagnosticsBusy ? (
-                    <LoaderCircle className="spin" />
-                  ) : (
-                    <Download />
-                  )}
-                  Export report
-                </button>
+      {activeSection === "diagnostics" && (
+        <section className="settings-card diagnostics-card">
+          <SettingsHeading
+            icon={<Activity />}
+            eyebrow="Support"
+            title="Diagnostics and logs"
+          >
+            Check virtual-input health and create a privacy-redacted report when
+            something goes wrong.
+          </SettingsHeading>
+          {diagnostics ? (
+            <>
+              <div className="diagnostic-grid">
+                <span>
+                  <small>Virtual input</small>
+                  <strong
+                    className={diagnostics.routing.error ? "warning" : ""}
+                  >
+                    {diagnostics.virtualHealth}
+                  </strong>
+                </span>
+                <span>
+                  <small>Active profile</small>
+                  <strong>{diagnostics.activeProfile ?? "None"}</strong>
+                </span>
+                <span>
+                  <small>Input mode</small>
+                  <strong>{diagnostics.inputMode}</strong>
+                </span>
+                <span>
+                  <small>Controllers</small>
+                  <strong>{diagnostics.devices.length} detected</strong>
+                </span>
               </div>
-            </div>
-            <div className="diagnostic-retention">
-              <span>
-                <small>Log retention</small>
-                <strong>Keep daily logs for</strong>
-              </span>
-              <div>
-                <button
-                  type="button"
-                  aria-label="Keep logs for fewer days"
-                  disabled={
-                    diagnosticsBusy || diagnostics.logRetentionDays <= 1
-                  }
-                  onClick={() =>
-                    void updateLogRetention(diagnostics.logRetentionDays - 1)
-                  }
-                >
-                  <Minus />
-                </button>
-                <strong>{diagnostics.logRetentionDays} days</strong>
-                <button
-                  type="button"
-                  aria-label="Keep logs for more days"
-                  disabled={
-                    diagnosticsBusy || diagnostics.logRetentionDays >= 30
-                  }
-                  onClick={() =>
-                    void updateLogRetention(diagnostics.logRetentionDays + 1)
-                  }
-                >
-                  <Plus />
-                </button>
-              </div>
-            </div>
-            {!!diagnostics.devices.length && (
-              <details className="diagnostic-devices">
-                <summary>
-                  Attached DirectInput controllers
-                  <span>{diagnostics.devices.length}</span>
-                </summary>
+              <div className="diagnostic-log-row">
+                <span>
+                  <small>Log storage</small>
+                  <strong>
+                    {formatBytes(diagnostics.currentLogSize)} ·{" "}
+                    {diagnostics.retainedLogFiles} file
+                    {diagnostics.retainedLogFiles === 1 ? "" : "s"}
+                  </strong>
+                  <code>{diagnostics.logDirectory}</code>
+                </span>
                 <div>
-                  {diagnostics.devices.map((device, index) => (
-                    <span key={`${device.name}-${device.productName}-${index}`}>
-                      <strong>{device.productName || device.name}</strong>
-                      <small>{device.buttonCount} buttons</small>
-                    </span>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={diagnosticsBusy}
+                    onClick={() => void loadDiagnostics()}
+                  >
+                    <RefreshCw /> Refresh
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={diagnosticsBusy}
+                    onClick={() => void openLogs()}
+                  >
+                    <FolderOpen /> Open logs folder
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={diagnosticsBusy}
+                    onClick={() => void exportDiagnostics()}
+                  >
+                    {diagnosticsBusy ? (
+                      <LoaderCircle className="spin" />
+                    ) : (
+                      <Download />
+                    )}
+                    Export report
+                  </button>
+                </div>
+              </div>
+              <div className="diagnostic-retention">
+                <span>
+                  <small>Log retention</small>
+                  <strong>Keep daily logs for</strong>
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    aria-label="Keep logs for fewer days"
+                    disabled={
+                      diagnosticsBusy || diagnostics.logRetentionDays <= 1
+                    }
+                    onClick={() =>
+                      void updateLogRetention(diagnostics.logRetentionDays - 1)
+                    }
+                  >
+                    <Minus />
+                  </button>
+                  <strong>{diagnostics.logRetentionDays} days</strong>
+                  <button
+                    type="button"
+                    aria-label="Keep logs for more days"
+                    disabled={
+                      diagnosticsBusy || diagnostics.logRetentionDays >= 30
+                    }
+                    onClick={() =>
+                      void updateLogRetention(diagnostics.logRetentionDays + 1)
+                    }
+                  >
+                    <Plus />
+                  </button>
+                </div>
+              </div>
+              {!!diagnostics.devices.length && (
+                <details className="diagnostic-devices">
+                  <summary>
+                    Attached DirectInput controllers
+                    <span>{diagnostics.devices.length}</span>
+                  </summary>
+                  <div>
+                    {diagnostics.devices.map((device, index) => (
+                      <span
+                        key={`${device.name}-${device.productName}-${index}`}
+                      >
+                        <strong>{device.productName || device.name}</strong>
+                        <small>{device.buttonCount} buttons</small>
+                      </span>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {!!diagnostics.recentErrors.length && (
+                <div className="diagnostic-errors">
+                  <strong>Recent warnings and errors</strong>
+                  {diagnostics.recentErrors.map((error, index) => (
+                    <span key={`${index}-${error}`}>{error}</span>
                   ))}
                 </div>
-              </details>
-            )}
-            {!!diagnostics.recentErrors.length && (
-              <div className="diagnostic-errors">
-                <strong>Recent warnings and errors</strong>
-                {diagnostics.recentErrors.map((error, index) => (
-                  <span key={`${index}-${error}`}>{error}</span>
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="diagnostic-loading">
-            <LoaderCircle className="spin" /> Reading diagnostic status…
-          </div>
-        )}
-        {diagnosticsMessage && (
-          <div className="diagnostic-message">{diagnosticsMessage}</div>
-        )}
-      </section>
+              )}
+            </>
+          ) : (
+            <div className="diagnostic-loading">
+              <LoaderCircle className="spin" /> Reading diagnostic status…
+            </div>
+          )}
+          {diagnosticsMessage && (
+            <div className="diagnostic-message">{diagnosticsMessage}</div>
+          )}
+        </section>
+      )}
       <ConfirmDialog
         confirmation={confirmation}
         busy={importBusy}
