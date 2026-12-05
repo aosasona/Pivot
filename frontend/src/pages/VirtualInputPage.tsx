@@ -1,15 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  Activity,
   AlertTriangle,
   Check,
   Download,
   Gamepad2,
+  ListChecks,
   LoaderCircle,
   Pencil,
   Radio,
   RefreshCw,
   Send,
+  Settings2,
   Square,
   Trash2,
   X,
@@ -31,6 +34,8 @@ import type { InputMode } from "../components/InputModeSwitch";
 
 const RECOMMENDED_VJOY_BUTTON_COUNT = 128;
 const MANUAL_TEST_DELAY_MS = 5_000;
+
+type VirtualPageSection = "status" | "setup" | "actions" | "layout";
 
 function splitManualAction(value: string) {
   const separator = value.includes(" — ") ? " — " : " - ";
@@ -65,8 +70,6 @@ export function VirtualInputPage({
   const isLmu = workspaceKind === "le_mans_ultimate";
   const setupTarget =
     workspaceKind === "assetto_corsa" ? "Assetto Corsa" : "the target app";
-  const setupTargetShort =
-    workspaceKind === "assetto_corsa" ? "AC" : "the target app";
   const [devices, setDevices] = useState<VirtualBindingDevice[]>([]);
   const [selectedKey, setSelectedKey] = useState("");
   const [actions, setActions] = useState<VirtualAction[]>([]);
@@ -97,6 +100,8 @@ export function VirtualInputPage({
   } | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
   const [routingBusy, setRoutingBusy] = useState(false);
+  const [activeSection, setActiveSection] =
+    useState<VirtualPageSection>("status");
   const [selectedClass, setSelectedClass] = useState("");
   const [routing, setRouting] = useState<VirtualRoutingStatus>({
     active: false,
@@ -157,6 +162,10 @@ export function VirtualInputPage({
       setSelectedClass(availableClasses[0]);
     }
   }, [availableClassesKey, selectedClass]);
+
+  useEffect(() => {
+    if (!isLmu && activeSection === "layout") setActiveSection("status");
+  }, [activeSection, isLmu]);
 
   useEffect(() => {
     const refresh = () => {
@@ -613,18 +622,13 @@ export function VirtualInputPage({
 
   return (
     <section className="virtual-input-page">
-      <div className="virtual-mode-banner panel">
+      <header className="virtual-mode-banner">
         <Gamepad2 />
         <div>
-          <span className="eyebrow">Experimental · button-only</span>
-          <strong>
-            {isLmu
-              ? "Route wheel buttons to LMU and companion apps"
-              : "Route wheel buttons to Assetto Corsa and other apps"}
-          </strong>
+          <span className="eyebrow">Virtual controller</span>
+          <h1>{isLmu ? "Routing hub" : `Routing hub for ${setupTarget}`}</h1>
           <p>
-            Name virtual actions once, assign buttons from each profile, then
-            enable live remapping while Pivot is open.
+            One stable vJoy device, with profile-specific physical controls.
           </p>
           {!!routing.activeEncoderModes.length && (
             <div className="active-encoder-modes">
@@ -640,649 +644,727 @@ export function VirtualInputPage({
           <AlertTriangle />
           <span>Steering, pedals, and FFB always remain direct.</span>
         </div>
+      </header>
+
+      <div className="virtual-status-strip">
+        <span className={routing.active ? "ready" : ""}>
+          <i />
+          <small>Live routing</small>
+          <strong>{routing.active ? routing.profileName : "Stopped"}</strong>
+        </span>
+        <span className={setup ? "active" : ""}>
+          <i />
+          <small>Binding setup</small>
+          <strong>
+            {setup ? `Next B${setup.nextVirtualButton ?? "—"}` : "Idle"}
+          </strong>
+        </span>
+        <span className={vjoyHealth?.level === "ready" ? "ready" : ""}>
+          <i />
+          <small>vJoy device 1</small>
+          <strong>
+            {vjoyHealth?.buttonCount
+              ? `${vjoyHealth.buttonCount} buttons`
+              : "Not checked"}
+          </strong>
+        </span>
+        <span>
+          <i />
+          <small>External actions</small>
+          <strong>{manualActions.length} saved</strong>
+        </span>
       </div>
 
-      <details className="virtual-driver-details panel">
-        <summary>
-          <span>
-            <strong>Install and configure vJoy</strong>
-            <small>
-              Required once for Virtual Input · device 1 · 128 buttons
-            </small>
-          </span>
-          <span>Open guide</span>
-        </summary>
-        <div className="vjoy-install-guide">
-          <div className="vjoy-install-copy">
-            <span className="eyebrow">External driver</span>
-            <h2>Prepare the stable virtual controller</h2>
+      <nav className="virtual-section-tabs" aria-label="Virtual Input sections">
+        <button
+          type="button"
+          className={activeSection === "status" ? "active" : ""}
+          onClick={() => setActiveSection("status")}
+        >
+          <Activity /> Status
+        </button>
+        <button
+          type="button"
+          className={activeSection === "setup" ? "active" : ""}
+          onClick={() => setActiveSection("setup")}
+        >
+          <Settings2 /> Setup
+        </button>
+        <button
+          type="button"
+          className={activeSection === "actions" ? "active" : ""}
+          onClick={() => setActiveSection("actions")}
+        >
+          <Send /> External actions
+        </button>
+        {isLmu && (
+          <button
+            type="button"
+            className={activeSection === "layout" ? "active" : ""}
+            onClick={() => setActiveSection("layout")}
+          >
+            <ListChecks /> LMU layout
+          </button>
+        )}
+      </nav>
+
+      {activeSection === "setup" && (
+        <>
+          <details className="virtual-driver-details panel">
+            <summary>
+              <span>
+                <strong>Install and configure vJoy</strong>
+                <small>
+                  Required once for Virtual Input · device 1 · 128 buttons
+                </small>
+              </span>
+              <span>Open guide</span>
+            </summary>
+            <div className="vjoy-install-guide">
+              <div className="vjoy-install-copy">
+                <span className="eyebrow">External driver</span>
+                <h2>Prepare the stable virtual controller</h2>
+                <p>
+                  Pivot uses vJoy but never installs or reconfigures its driver
+                  silently. Complete these steps once before teaching a game its
+                  virtual controls.
+                </p>
+              </div>
+              <ol className="vjoy-install-steps">
+                <li>
+                  <b>1</b>
+                  <span>
+                    <strong>Download and install vJoy</strong>
+                    <small>
+                      Use the signed BrunnerInnovation release and approve its
+                      Windows installer prompts.
+                    </small>
+                  </span>
+                </li>
+                <li>
+                  <b>2</b>
+                  <span>
+                    <strong>Open Configure vJoy</strong>
+                    <small>
+                      Select device 1, enable it, and set Buttons to 128. Enable
+                      an axis only if you plan to relay a clutch through Pivot.
+                    </small>
+                  </span>
+                </li>
+                <li>
+                  <b>3</b>
+                  <span>
+                    <strong>Restart if asked, then verify</strong>
+                    <small>
+                      Keep the descriptor stable after binding games; changing
+                      the button count later can make Windows enumerate a new
+                      device.
+                    </small>
+                  </span>
+                </li>
+              </ol>
+              <div className="vjoy-install-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => void openVjoyDownload()}
+                >
+                  <Download /> Open vJoy releases
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={vjoyChecking}
+                  onClick={() => void checkVjoySetup()}
+                >
+                  {vjoyChecking ? (
+                    <LoaderCircle className="spin" />
+                  ) : (
+                    <RefreshCw />
+                  )}
+                  Check device 1
+                </button>
+              </div>
+              {vjoyHealth && (
+                <div className={`vjoy-install-result ${vjoyHealth.level}`}>
+                  {vjoyHealth.level === "ready" ? <Check /> : <AlertTriangle />}
+                  <span>
+                    <strong>{vjoyHealth.title}</strong>
+                    <small>{vjoyHealth.message}</small>
+                  </span>
+                </div>
+              )}
+            </div>
+          </details>
+
+          <section className="virtual-setup-details panel">
+            <section className="virtual-wizard">
+              <header className="virtual-wizard-header">
+                <div>
+                  <span className="eyebrow">One-time setup</span>
+                  <h2>
+                    Teach {isLmu ? "LMU" : setupTarget} the virtual buttons
+                  </h2>
+                  <p>
+                    Pivot advances through unused buttons and never edits the
+                    game&apos;s files.
+                  </p>
+                </div>
+                <span className={setup ? "active" : ""}>
+                  <i /> {setup ? "Setup active" : "Setup stopped"}
+                </span>
+              </header>
+
+              <div className="virtual-wizard-steps">
+                <div>
+                  <b>1</b>
+                  <span>
+                    <strong>
+                      {isLmu ? "Listen in LMU" : "Name and arm the action"}
+                    </strong>
+                    <small>
+                      {isLmu
+                        ? "Choose the action you want to bind."
+                        : `Use the same name you see in ${setupTarget}.`}
+                    </small>
+                  </span>
+                </div>
+                <div>
+                  <b>2</b>
+                  <span>
+                    <strong>
+                      {isLmu
+                        ? "Send the next button"
+                        : `Listen in ${setupTarget}`}
+                    </strong>
+                    <small>
+                      {isLmu ? (
+                        <>
+                          Press <kbd>Ctrl Alt V</kbd> or use Send below.
+                        </>
+                      ) : (
+                        `Open ${setupTarget}'s binding control and make it wait for input.`
+                      )}
+                    </small>
+                  </span>
+                </div>
+                <div>
+                  <b>3</b>
+                  <span>
+                    <strong>
+                      {isLmu ? "Save and rescan" : "Send and repeat"}
+                    </strong>
+                    <small>
+                      {isLmu ? (
+                        "Pivot names only bindings LMU actually saved."
+                      ) : (
+                        <>
+                          Press <kbd>Ctrl Alt V</kbd>, confirm the target
+                          accepted it, then name the next action.
+                        </>
+                      )}
+                    </small>
+                  </span>
+                </div>
+              </div>
+
+              <div className="virtual-wizard-console">
+                {setupError && (
+                  <div className="virtual-error">{setupError}</div>
+                )}
+                {setup ? (
+                  <>
+                    {setup.buttonCount < RECOMMENDED_VJOY_BUTTON_COUNT && (
+                      <div className="virtual-capacity-warning">
+                        <AlertTriangle />
+                        <span>
+                          <strong>
+                            Device 1 has only {setup.buttonCount} virtual
+                            buttons
+                          </strong>
+                          <small>
+                            Close {isLmu ? "LMU" : setupTarget} and Pivot, open
+                            Configure vJoy, set Buttons to
+                            {` ${RECOMMENDED_VJOY_BUTTON_COUNT}`}, apply the
+                            change, then reopen both apps. Windows may
+                            re-enumerate the controller after its capacity
+                            changes, so existing game assignments may need to be
+                            registered again once.
+                          </small>
+                        </span>
+                      </div>
+                    )}
+                    {!isLmu && (
+                      <div className="virtual-manual-create virtual-setup-action">
+                        <label>
+                          <span>
+                            {workspaceKind === "assetto_corsa"
+                              ? "Assetto Corsa action name"
+                              : "Action name"}
+                          </span>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={setupActionName}
+                            placeholder="Pit limiter"
+                            disabled={setupBusy || setupActionArmed}
+                            onChange={(event) => {
+                              setSetupActionName(event.target.value);
+                              setSetupActionArmed(false);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") void armSetupAction();
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className={setupActionArmed ? "secondary" : "primary"}
+                          disabled={
+                            busy ||
+                            setupBusy ||
+                            setupActionArmed ||
+                            !setupActionName.trim()
+                          }
+                          onClick={() => void armSetupAction()}
+                        >
+                          {setupActionArmed ? <Check /> : <Radio />}
+                          {setupActionArmed ? "Armed" : "Arm hotkey"}
+                        </button>
+                      </div>
+                    )}
+                    <div className="virtual-wizard-status">
+                      <Radio />
+                      <span>
+                        <strong>{setup.identity}</strong>
+                        <small>
+                          {setup.usedButtonCount} of {setup.buttonCount} buttons
+                          reserved or already bound
+                        </small>
+                      </span>
+                    </div>
+                    <div className="virtual-next-button">
+                      <span>Next output</span>
+                      <strong>
+                        {setup.nextVirtualButton
+                          ? `B${setup.nextVirtualButton}`
+                          : "None available"}
+                      </strong>
+                      {lastPulse && (
+                        <small>Last sent: B{lastPulse.virtualButton}</small>
+                      )}
+                    </div>
+                    <div className="virtual-wizard-actions">
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={
+                          busy ||
+                          setupBusy ||
+                          setup.nextVirtualButton === null ||
+                          (!isLmu && !setupActionName.trim())
+                        }
+                        onClick={() => void sendNextButton()}
+                      >
+                        {setupBusy ? (
+                          <LoaderCircle className="spin" />
+                        ) : (
+                          <Send />
+                        )}
+                        {isLmu ? "Send next button" : "Send and save"}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy || setupBusy}
+                        onClick={() => void stopSetup(isLmu)}
+                      >
+                        <Check /> {isLmu ? "Finish & rescan" : "Finish setup"}
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={busy || setupBusy}
+                        onClick={() => void stopSetup(false)}
+                      >
+                        <Square /> Stop
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="virtual-wizard-status idle">
+                      <Gamepad2 />
+                      <span>
+                        <strong>Ready to check vJoy device 1</strong>
+                        <small>
+                          The global shortcut is enabled only while setup is
+                          active.
+                        </small>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="primary virtual-start-button"
+                      disabled={busy || setupBusy || routing.active}
+                      onClick={() => void startSetup()}
+                    >
+                      {setupBusy && <LoaderCircle className="spin" />}
+                      Start binding setup
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          </section>
+        </>
+      )}
+
+      {activeSection === "status" && (
+        <section className="virtual-router panel">
+          {error && (
+            <div className="virtual-error virtual-router-error">{error}</div>
+          )}
+          <div className="virtual-router-copy">
+            <span className="eyebrow">Live wheel remapping</span>
+            <h2>
+              {routing.active
+                ? routing.profileName
+                : "Choose a profile from your garage"}
+            </h2>
             <p>
-              Pivot uses vJoy but never installs or reconfigures its driver
-              silently. Complete these steps once before teaching a game its
-              virtual controls.
+              {routing.active
+                ? `${routing.selectionReason ?? "Selected manually"}. Its assigned buttons are being sent through vJoy.`
+                : inputMode === "virtual"
+                  ? "Select and configure a profile in Profiles, then start it from the same detail pane."
+                  : "Select Virtual Input in the global input-method switch before starting live remapping."}
             </p>
           </div>
-          <ol className="vjoy-install-steps">
-            <li>
-              <b>1</b>
-              <span>
-                <strong>Download and install vJoy</strong>
-                <small>
-                  Use the signed BrunnerInnovation release and approve its
-                  Windows installer prompts.
-                </small>
-              </span>
-            </li>
-            <li>
-              <b>2</b>
-              <span>
-                <strong>Open Configure vJoy</strong>
-                <small>
-                  Select device 1, enable it, and set Buttons to 128. Enable an
-                  axis only if you plan to relay a clutch through Pivot.
-                </small>
-              </span>
-            </li>
-            <li>
-              <b>3</b>
-              <span>
-                <strong>Restart if asked, then verify</strong>
-                <small>
-                  Keep the descriptor stable after binding games; changing the
-                  button count later can make Windows enumerate a new device.
-                </small>
-              </span>
-            </li>
-          </ol>
-          <div className="vjoy-install-actions">
+          <div className="virtual-router-health">
+            <i className={routing.active ? "active" : ""} />
+            <span>
+              <strong>
+                {routing.active ? "Remapping on" : "Remapping off"}
+              </strong>
+              <small>
+                {routing.selectionReason ??
+                  routing.lastEvent ??
+                  "No profile is currently being routed"}
+              </small>
+            </span>
+          </div>
+          {routing.active ? (
             <button
               type="button"
               className="secondary"
-              onClick={() => void openVjoyDownload()}
+              disabled={routingBusy}
+              onClick={() => void stopRouting()}
             >
-              <Download /> Open vJoy releases
+              <Square /> Disable remapping
             </button>
+          ) : (
             <button
               type="button"
               className="primary"
-              disabled={vjoyChecking}
-              onClick={() => void checkVjoySetup()}
+              disabled={setup !== null}
+              onClick={onOpenProfiles}
             >
-              {vjoyChecking ? <LoaderCircle className="spin" /> : <RefreshCw />}
-              Check device 1
+              <Gamepad2 /> Open profiles
             </button>
-          </div>
-          {vjoyHealth && (
-            <div className={`vjoy-install-result ${vjoyHealth.level}`}>
-              {vjoyHealth.level === "ready" ? <Check /> : <AlertTriangle />}
+          )}
+          {isLmu && (
+            <div className="virtual-default-switcher">
               <span>
-                <strong>{vjoyHealth.title}</strong>
-                <small>{vjoyHealth.message}</small>
+                <strong>Switch by car class</strong>
+                <small>
+                  Uses the single class default configured on Profiles.
+                </small>
               </span>
+              <label>
+                <span>Class</span>
+                <select
+                  value={selectedClass}
+                  onChange={(event) => setSelectedClass(event.target.value)}
+                >
+                  {availableClasses.map((classTag) => (
+                    <option value={classTag} key={classTag}>
+                      {displayClassTag(classTag)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="primary"
+                disabled={
+                  busy ||
+                  routingBusy ||
+                  setup !== null ||
+                  !selectedClass ||
+                  inputMode !== "virtual"
+                }
+                onClick={() => void startDefaultRouting()}
+              >
+                {routingBusy ? (
+                  <LoaderCircle className="spin" />
+                ) : (
+                  <RefreshCw />
+                )}
+                {routing.active ? "Switch profile" : "Use class default"}
+              </button>
             </div>
           )}
-        </div>
-      </details>
+        </section>
+      )}
 
-      <details className="virtual-setup-details panel">
-        <summary>
-          <span>
-            <strong>
-              {workspaceKind === "generic"
-                ? "One-time virtual button setup"
-                : `One-time ${isLmu ? "LMU" : setupTarget} button setup`}
-            </strong>
-            <small>
-              Configure or change the vJoy buttons
-              {` ${isLmu ? "LMU" : setupTargetShort} `}
-              receives
-            </small>
-          </span>
-          <span>Open setup</span>
-        </summary>
-        <section className="virtual-wizard">
-          <header className="virtual-wizard-header">
+      {activeSection === "actions" && (
+        <section className="virtual-manual-actions panel">
+          <div className="section-heading">
             <div>
-              <span className="eyebrow">One-time setup</span>
-              <h2>Teach {isLmu ? "LMU" : setupTarget} the virtual buttons</h2>
+              <span className="eyebrow">External app actions</span>
+              <h2>Name and send a virtual button</h2>
               <p>
-                Pivot advances through unused buttons and never edits the
-                game&apos;s files.
+                {isLmu
+                  ? "Use the same profile mappings and modifiers for RaceLab, overlay tools, or any application that accepts vJoy buttons."
+                  : "Create an action for Assetto Corsa or another app, then send its vJoy button while that app is listening."}
               </p>
             </div>
-            <span className={setup ? "active" : ""}>
-              <i /> {setup ? "Setup active" : "Setup stopped"}
-            </span>
-          </header>
+            <strong>{manualActions.length}</strong>
+          </div>
 
-          <div className="virtual-wizard-steps">
+          <div className="virtual-manual-flow">
             <div>
               <b>1</b>
               <span>
-                <strong>
-                  {isLmu ? "Listen in LMU" : "Name and arm the action"}
-                </strong>
-                <small>
-                  {isLmu
-                    ? "Choose the action you want to bind."
-                    : `Use the same name you see in ${setupTarget}.`}
-                </small>
+                <strong>Name and save the action</strong>
+                <small>For example, RaceLab — Recenter VR.</small>
               </span>
             </div>
             <div>
               <b>2</b>
               <span>
-                <strong>
-                  {isLmu ? "Send the next button" : `Listen in ${setupTarget}`}
-                </strong>
-                <small>
-                  {isLmu ? (
-                    <>
-                      Press <kbd>Ctrl Alt V</kbd> or use Send below.
-                    </>
-                  ) : (
-                    `Open ${setupTarget}'s binding control and make it wait for input.`
-                  )}
-                </small>
+                <strong>Test it with a delay</strong>
+                <small>Start the test, then make the other app listen.</small>
               </span>
             </div>
             <div>
               <b>3</b>
               <span>
-                <strong>{isLmu ? "Save and rescan" : "Send and repeat"}</strong>
+                <strong>Map it in Profiles</strong>
                 <small>
-                  {isLmu ? (
-                    "Pivot names only bindings LMU actually saved."
-                  ) : (
-                    <>
-                      Press <kbd>Ctrl Alt V</kbd>, confirm the target accepted
-                      it, then name the next action.
-                    </>
-                  )}
+                  Choose any button or modifier combination per profile.
                 </small>
               </span>
             </div>
           </div>
 
-          <div className="virtual-wizard-console">
-            {setupError && <div className="virtual-error">{setupError}</div>}
-            {setup ? (
-              <>
-                {setup.buttonCount < RECOMMENDED_VJOY_BUTTON_COUNT && (
-                  <div className="virtual-capacity-warning">
-                    <AlertTriangle />
-                    <span>
-                      <strong>
-                        Device 1 has only {setup.buttonCount} virtual buttons
-                      </strong>
-                      <small>
-                        Close {isLmu ? "LMU" : setupTarget} and Pivot, open
-                        Configure vJoy, set Buttons to
-                        {` ${RECOMMENDED_VJOY_BUTTON_COUNT}`}, apply the change,
-                        then reopen both apps. Windows may re-enumerate the
-                        controller after its capacity changes, so existing game
-                        assignments may need to be registered again once.
-                      </small>
-                    </span>
-                  </div>
-                )}
-                {!isLmu && (
-                  <div className="virtual-manual-create virtual-setup-action">
-                    <label>
-                      <span>
-                        {workspaceKind === "assetto_corsa"
-                          ? "Assetto Corsa action name"
-                          : "Action name"}
-                      </span>
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={setupActionName}
-                        placeholder="Pit limiter"
-                        disabled={setupBusy || setupActionArmed}
-                        onChange={(event) => {
-                          setSetupActionName(event.target.value);
-                          setSetupActionArmed(false);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") void armSetupAction();
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className={setupActionArmed ? "secondary" : "primary"}
-                      disabled={
-                        busy ||
-                        setupBusy ||
-                        setupActionArmed ||
-                        !setupActionName.trim()
-                      }
-                      onClick={() => void armSetupAction()}
-                    >
-                      {setupActionArmed ? <Check /> : <Radio />}
-                      {setupActionArmed ? "Armed" : "Arm hotkey"}
-                    </button>
-                  </div>
-                )}
-                <div className="virtual-wizard-status">
-                  <Radio />
-                  <span>
-                    <strong>{setup.identity}</strong>
-                    <small>
-                      {setup.usedButtonCount} of {setup.buttonCount} buttons
-                      reserved or already bound
-                    </small>
-                  </span>
-                </div>
-                <div className="virtual-next-button">
-                  <span>Next output</span>
-                  <strong>
-                    {setup.nextVirtualButton
-                      ? `B${setup.nextVirtualButton}`
-                      : "None available"}
-                  </strong>
-                  {lastPulse && (
-                    <small>Last sent: B{lastPulse.virtualButton}</small>
-                  )}
-                </div>
-                <div className="virtual-wizard-actions">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={
-                      busy ||
-                      setupBusy ||
-                      setup.nextVirtualButton === null ||
-                      (!isLmu && !setupActionName.trim())
-                    }
-                    onClick={() => void sendNextButton()}
-                  >
-                    {setupBusy ? <LoaderCircle className="spin" /> : <Send />}
-                    {isLmu ? "Send next button" : "Send and save"}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy || setupBusy}
-                    onClick={() => void stopSetup(isLmu)}
-                  >
-                    <Check /> {isLmu ? "Finish & rescan" : "Finish setup"}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    disabled={busy || setupBusy}
-                    onClick={() => void stopSetup(false)}
-                  >
-                    <Square /> Stop
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="virtual-wizard-status idle">
-                  <Gamepad2 />
-                  <span>
-                    <strong>Ready to check vJoy device 1</strong>
-                    <small>
-                      The global shortcut is enabled only while setup is active.
-                    </small>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="primary virtual-start-button"
-                  disabled={busy || setupBusy || routing.active}
-                  onClick={() => void startSetup()}
-                >
-                  {setupBusy && <LoaderCircle className="spin" />}
-                  Start binding setup
-                </button>
-              </>
-            )}
-          </div>
-        </section>
-      </details>
-
-      <section className="virtual-router panel">
-        {error && (
-          <div className="virtual-error virtual-router-error">{error}</div>
-        )}
-        <div className="virtual-router-copy">
-          <span className="eyebrow">Live wheel remapping</span>
-          <h2>
-            {routing.active
-              ? routing.profileName
-              : "Choose a profile from your garage"}
-          </h2>
-          <p>
-            {routing.active
-              ? `${routing.selectionReason ?? "Selected manually"}. Its assigned buttons are being sent through vJoy.`
-              : inputMode === "virtual"
-                ? "Select and configure a profile in Profiles, then start it from the same detail pane."
-                : "Select Virtual Input in the global input-method switch before starting live remapping."}
-          </p>
-        </div>
-        <div className="virtual-router-health">
-          <i className={routing.active ? "active" : ""} />
-          <span>
-            <strong>{routing.active ? "Remapping on" : "Remapping off"}</strong>
-            <small>
-              {routing.selectionReason ??
-                routing.lastEvent ??
-                "No profile is currently being routed"}
-            </small>
-          </span>
-        </div>
-        {routing.active ? (
-          <button
-            type="button"
-            className="secondary"
-            disabled={routingBusy}
-            onClick={() => void stopRouting()}
-          >
-            <Square /> Disable remapping
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="primary"
-            disabled={setup !== null}
-            onClick={onOpenProfiles}
-          >
-            <Gamepad2 /> Open profiles
-          </button>
-        )}
-        {isLmu && (
-          <div className="virtual-default-switcher">
-            <span>
-              <strong>Switch by car class</strong>
-              <small>
-                Uses the single class default configured on Profiles.
-              </small>
-            </span>
+          <div className="virtual-manual-create">
             <label>
-              <span>Class</span>
-              <select
-                value={selectedClass}
-                onChange={(event) => setSelectedClass(event.target.value)}
-              >
-                {availableClasses.map((classTag) => (
-                  <option value={classTag} key={classTag}>
-                    {displayClassTag(classTag)}
-                  </option>
+              <span>Application</span>
+              <input
+                type="text"
+                list="manual-action-apps"
+                maxLength={60}
+                value={manualActionApp}
+                placeholder="FFBHub"
+                disabled={manualBusy !== null}
+                onChange={(event) => setManualActionApp(event.target.value)}
+              />
+              <datalist id="manual-action-apps">
+                {knownManualApps.map((app) => (
+                  <option value={app} key={app} />
                 ))}
-              </select>
+              </datalist>
+            </label>
+            <label>
+              <span>Action</span>
+              <input
+                type="text"
+                maxLength={120}
+                value={manualActionName}
+                placeholder="Toggle overlay"
+                disabled={manualBusy !== null}
+                onChange={(event) => setManualActionName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void createManualAction();
+                }}
+              />
             </label>
             <button
               type="button"
               className="primary"
               disabled={
                 busy ||
-                routingBusy ||
+                manualBusy !== null ||
                 setup !== null ||
-                !selectedClass ||
-                inputMode !== "virtual"
+                routing.active ||
+                !manualActionName.trim()
               }
-              onClick={() => void startDefaultRouting()}
+              onClick={() => void createManualAction()}
             >
-              {routingBusy ? <LoaderCircle className="spin" /> : <RefreshCw />}
-              {routing.active ? "Switch profile" : "Use class default"}
+              {manualBusy === "create" ? (
+                <LoaderCircle className="spin" />
+              ) : (
+                <Send />
+              )}
+              Send &amp; save action
             </button>
           </div>
-        )}
-      </section>
 
-      <section className="virtual-manual-actions panel">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">External app actions</span>
-            <h2>Name and send a virtual button</h2>
-            <p>
-              {isLmu
-                ? "Use the same profile mappings and modifiers for RaceLab, overlay tools, or any application that accepts vJoy buttons."
-                : "Create an action for Assetto Corsa or another app, then send its vJoy button while that app is listening."}
-            </p>
-          </div>
-          <strong>{manualActions.length}</strong>
-        </div>
+          {routing.active && (
+            <div className="virtual-manual-note">
+              Disable live remapping before sending or testing a virtual button.
+            </div>
+          )}
+          {manualError && <div className="virtual-error">{manualError}</div>}
 
-        <div className="virtual-manual-flow">
-          <div>
-            <b>1</b>
-            <span>
-              <strong>Name and save the action</strong>
-              <small>For example, RaceLab — Recenter VR.</small>
-            </span>
-          </div>
-          <div>
-            <b>2</b>
-            <span>
-              <strong>Test it with a delay</strong>
-              <small>Start the test, then make the other app listen.</small>
-            </span>
-          </div>
-          <div>
-            <b>3</b>
-            <span>
-              <strong>Map it in Profiles</strong>
-              <small>
-                Choose any button or modifier combination per profile.
-              </small>
-            </span>
-          </div>
-        </div>
-
-        <div className="virtual-manual-create">
-          <label>
-            <span>Application</span>
-            <input
-              type="text"
-              list="manual-action-apps"
-              maxLength={60}
-              value={manualActionApp}
-              placeholder="FFBHub"
-              disabled={manualBusy !== null}
-              onChange={(event) => setManualActionApp(event.target.value)}
-            />
-            <datalist id="manual-action-apps">
-              {knownManualApps.map((app) => (
-                <option value={app} key={app} />
-              ))}
-            </datalist>
-          </label>
-          <label>
-            <span>Action</span>
-            <input
-              type="text"
-              maxLength={120}
-              value={manualActionName}
-              placeholder="Toggle overlay"
-              disabled={manualBusy !== null}
-              onChange={(event) => setManualActionName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void createManualAction();
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="primary"
-            disabled={
-              busy ||
-              manualBusy !== null ||
-              setup !== null ||
-              routing.active ||
-              !manualActionName.trim()
-            }
-            onClick={() => void createManualAction()}
-          >
-            {manualBusy === "create" ? (
-              <LoaderCircle className="spin" />
-            ) : (
-              <Send />
-            )}
-            Send &amp; save action
-          </button>
-        </div>
-
-        {routing.active && (
-          <div className="virtual-manual-note">
-            Disable live remapping before sending or testing a virtual button.
-          </div>
-        )}
-        {manualError && <div className="virtual-error">{manualError}</div>}
-
-        <div className="virtual-manual-list">
-          {manualActions.map((action) => (
-            <div key={action.action}>
-              {editingManualAction?.original === action.action ? (
-                <div className="virtual-manual-rename">
-                  <input
-                    value={editingManualAction.app}
-                    list="manual-action-apps"
-                    aria-label="Application name"
-                    placeholder="Application"
-                    onChange={(event) =>
-                      setEditingManualAction((current) =>
-                        current
-                          ? { ...current, app: event.target.value }
-                          : null,
-                      )
-                    }
-                  />
-                  <input
-                    value={editingManualAction.action}
-                    aria-label="Action name"
-                    placeholder="Action"
-                    onChange={(event) =>
-                      setEditingManualAction((current) =>
-                        current
-                          ? { ...current, action: event.target.value }
-                          : null,
-                      )
-                    }
-                  />
-                </div>
-              ) : (
-                <span>
-                  {splitManualAction(action.action).app && (
-                    <em>{splitManualAction(action.action).app}</em>
-                  )}
-                  <strong>{splitManualAction(action.action).action}</strong>
-                  <small>Available to profiles in this workspace</small>
-                </span>
-              )}
-              <code>B{action.virtualButton}</code>
-              <div className="virtual-manual-test-actions">
+          <div className="virtual-manual-list">
+            {manualActions.map((action) => (
+              <div key={action.action}>
                 {editingManualAction?.original === action.action ? (
-                  <>
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={
-                        manualBusy !== null ||
-                        !editingManualAction.action.trim()
+                  <div className="virtual-manual-rename">
+                    <input
+                      value={editingManualAction.app}
+                      list="manual-action-apps"
+                      aria-label="Application name"
+                      placeholder="Application"
+                      onChange={(event) =>
+                        setEditingManualAction((current) =>
+                          current
+                            ? { ...current, app: event.target.value }
+                            : null,
+                        )
                       }
-                      onClick={() => void renameManualAction()}
-                    >
-                      <Check /> Save
-                    </button>
+                    />
+                    <input
+                      value={editingManualAction.action}
+                      aria-label="Action name"
+                      placeholder="Action"
+                      onChange={(event) =>
+                        setEditingManualAction((current) =>
+                          current
+                            ? { ...current, action: event.target.value }
+                            : null,
+                        )
+                      }
+                    />
+                  </div>
+                ) : (
+                  <span>
+                    {splitManualAction(action.action).app && (
+                      <em>{splitManualAction(action.action).app}</em>
+                    )}
+                    <strong>{splitManualAction(action.action).action}</strong>
+                    <small>Available to profiles in this workspace</small>
+                  </span>
+                )}
+                <code>B{action.virtualButton}</code>
+                <div className="virtual-manual-test-actions">
+                  {editingManualAction?.original === action.action ? (
+                    <>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={
+                          manualBusy !== null ||
+                          !editingManualAction.action.trim()
+                        }
+                        onClick={() => void renameManualAction()}
+                      >
+                        <Check /> Save
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary icon-button"
+                        aria-label="Cancel rename"
+                        disabled={manualBusy !== null}
+                        onClick={() => setEditingManualAction(null)}
+                      >
+                        <X />
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      className="secondary icon-button"
-                      aria-label="Cancel rename"
+                      className="secondary"
                       disabled={manualBusy !== null}
-                      onClick={() => setEditingManualAction(null)}
+                      onClick={() =>
+                        setEditingManualAction({
+                          original: action.action,
+                          ...splitManualAction(action.action),
+                        })
+                      }
                     >
-                      <X />
+                      <Pencil /> Rename
                     </button>
-                  </>
-                ) : (
+                  )}
                   <button
                     type="button"
                     className="secondary"
-                    disabled={manualBusy !== null}
+                    disabled={
+                      manualBusy !== null ||
+                      setup !== null ||
+                      routing.active ||
+                      editingManualAction?.original === action.action
+                    }
+                    onClick={() => void testManualAction(action, 0)}
+                  >
+                    {manualBusy === action.action && !manualTest ? (
+                      <LoaderCircle className="spin" />
+                    ) : (
+                      <Send />
+                    )}
+                    Send now
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={
+                      (manualBusy !== null &&
+                        manualTest?.action !== action.action) ||
+                      setup !== null ||
+                      routing.active ||
+                      editingManualAction?.original === action.action
+                    }
                     onClick={() =>
-                      setEditingManualAction({
-                        original: action.action,
-                        ...splitManualAction(action.action),
-                      })
+                      void (manualTest?.action === action.action
+                        ? cancelManualTest(action)
+                        : testManualAction(action, MANUAL_TEST_DELAY_MS))
                     }
                   >
-                    <Pencil /> Rename
+                    {manualTest?.action === action.action ? (
+                      <Square />
+                    ) : (
+                      <Send />
+                    )}
+                    {manualTest?.action === action.action
+                      ? `Cancel · ${manualTest.remaining}s`
+                      : "In 5s"}
                   </button>
-                )}
+                </div>
                 <button
                   type="button"
-                  className="secondary"
-                  disabled={
-                    manualBusy !== null ||
-                    setup !== null ||
-                    routing.active ||
-                    editingManualAction?.original === action.action
-                  }
-                  onClick={() => void testManualAction(action, 0)}
+                  className="icon-button virtual-manual-remove"
+                  aria-label={`Remove ${action.action}`}
+                  disabled={manualBusy !== null}
+                  onClick={() => void removeManualAction(action)}
                 >
-                  {manualBusy === action.action && !manualTest ? (
-                    <LoaderCircle className="spin" />
-                  ) : (
-                    <Send />
-                  )}
-                  Send now
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={
-                    (manualBusy !== null &&
-                      manualTest?.action !== action.action) ||
-                    setup !== null ||
-                    routing.active ||
-                    editingManualAction?.original === action.action
-                  }
-                  onClick={() =>
-                    void (manualTest?.action === action.action
-                      ? cancelManualTest(action)
-                      : testManualAction(action, MANUAL_TEST_DELAY_MS))
-                  }
-                >
-                  {manualTest?.action === action.action ? <Square /> : <Send />}
-                  {manualTest?.action === action.action
-                    ? `Cancel · ${manualTest.remaining}s`
-                    : "In 5s"}
+                  <Trash2 />
                 </button>
               </div>
-              <button
-                type="button"
-                className="icon-button virtual-manual-remove"
-                aria-label={`Remove ${action.action}`}
-                disabled={manualBusy !== null}
-                onClick={() => void removeManualAction(action)}
-              >
-                <Trash2 />
-              </button>
-            </div>
-          ))}
-          {!manualActions.length && (
-            <p>
-              No external-app actions yet. The next unused vJoy button will be
-              selected automatically.
-            </p>
-          )}
-        </div>
-      </section>
+            ))}
+            {!manualActions.length && (
+              <p>
+                No external-app actions yet. The next unused vJoy button will be
+                selected automatically.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
-      {isLmu && (
-        <details className="virtual-layout-details panel">
-          <summary>
-            <span>
-              <strong>LMU virtual-button details</strong>
-              <small>Review the vJoy device and saved LMU action layout</small>
-            </span>
-            <span>Show details</span>
-          </summary>
+      {activeSection === "layout" && isLmu && (
+        <section className="virtual-layout-details">
           <div className="virtual-setup-grid">
             <section className="virtual-device-panel panel">
               <div className="section-heading">
@@ -1386,7 +1468,7 @@ export function VirtualInputPage({
               </div>
             </section>
           </div>
-        </details>
+        </section>
       )}
     </section>
   );
