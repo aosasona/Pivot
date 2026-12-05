@@ -3852,9 +3852,6 @@ textarea,
 .settings-toggle-row small {
   display: block;
 }
-.legacy-compatibility-card {
-  padding: 0;
-}
 .compatibility-mode-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3922,57 +3919,61 @@ textarea,
   border-color: rgba(198, 243, 107, 0.24);
   color: var(--teal);
 }
-.legacy-compatibility-card > summary {
+.compatibility-method-details {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  background: #151515;
+}
+.compatibility-method-details > summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 15px;
-  padding: 18px 24px;
+  padding: 12px 13px;
   cursor: pointer;
   list-style: none;
 }
-.legacy-compatibility-card > summary::-webkit-details-marker {
+.compatibility-method-details > summary::-webkit-details-marker {
   display: none;
 }
-.legacy-compatibility-card > summary > span:last-child {
+.compatibility-method-details > summary > span:last-child {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 16px;
 }
-.legacy-compatibility-card summary small,
-.legacy-compatibility-card summary strong {
+.compatibility-method-details summary small,
+.compatibility-method-details summary strong {
   display: block;
 }
-.legacy-compatibility-card summary small {
+.compatibility-method-details summary small {
   grid-column: 1;
   color: var(--muted);
   font-size: calc(10px * var(--font-scale));
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
-.legacy-compatibility-card summary strong {
+.compatibility-method-details summary strong {
   grid-column: 1;
   margin-top: 3px;
   color: #e4e4e4;
   font-size: calc(14px * var(--font-scale));
 }
-.legacy-compatibility-card summary em {
+.compatibility-method-details summary em {
   grid-column: 2;
   grid-row: 1 / span 2;
   color: var(--muted);
   font-size: calc(11px * var(--font-scale));
   font-style: normal;
 }
-.legacy-compatibility-card[open] > summary {
+.compatibility-method-details[open] > summary {
   border-bottom: 1px solid var(--line);
 }
 .legacy-compatibility-content {
   display: grid;
   justify-items: start;
   gap: 14px;
-  padding: 20px 24px 24px;
+  padding: 14px 13px;
 }
 .legacy-compatibility-content p,
 .legacy-compatibility-content > small {

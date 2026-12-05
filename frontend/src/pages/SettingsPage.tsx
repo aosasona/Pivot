@@ -1063,51 +1063,46 @@ export function SettingsPage(props: Props) {
       )}
 
       {activeSection === "compatibility" && isLmu && (
-        <>
-          <section className="settings-card compatibility-overview-card">
-            <SettingsHeading
-              icon={<Wrench />}
-              eyebrow="LMU compatibility"
-              title="Input method"
-            >
-              Virtual Input is the normal workflow. Legacy file switching stays
-              available for older setups and recovery.
-            </SettingsHeading>
-            <div className="compatibility-mode-grid">
-              <article className={inputMode === "virtual" ? "active" : ""}>
-                <span className="compatibility-mode-icon">
-                  <Workflow />
-                </span>
-                <div>
-                  <strong>Virtual Input</strong>
-                  <small>
-                    Switch profiles live through one stable vJoy controller. LMU
-                    bindings stay unchanged.
-                  </small>
-                </div>
-                <em>{inputMode === "virtual" ? "Active" : "Recommended"}</em>
-              </article>
-              <article className={inputMode === "legacy" ? "active" : ""}>
-                <span className="compatibility-mode-icon">
-                  <FileJson />
-                </span>
-                <div>
-                  <strong>Legacy JSON</strong>
-                  <small>
-                    Replaces LMU&apos;s saved binding file. Changes take effect
-                    after restarting the game.
-                  </small>
-                </div>
-                <em>{inputMode === "legacy" ? "Active" : "Fallback"}</em>
-              </article>
-            </div>
-          </section>
-
-          <details className="settings-card legacy-compatibility-card">
-            <summary>
-              <span className="settings-icon">
-                <Wrench />
+        <section className="settings-card compatibility-overview-card">
+          <SettingsHeading
+            icon={<Wrench />}
+            eyebrow="LMU compatibility"
+            title="Input method"
+          >
+            Virtual Input is the normal workflow. Legacy file switching stays
+            available for older setups and recovery.
+          </SettingsHeading>
+          <div className="compatibility-mode-grid">
+            <article className={inputMode === "virtual" ? "active" : ""}>
+              <span className="compatibility-mode-icon">
+                <Workflow />
               </span>
+              <div>
+                <strong>Virtual Input</strong>
+                <small>
+                  Switch profiles live through one stable vJoy controller. LMU
+                  bindings stay unchanged.
+                </small>
+              </div>
+              <em>{inputMode === "virtual" ? "Active" : "Recommended"}</em>
+            </article>
+            <article className={inputMode === "legacy" ? "active" : ""}>
+              <span className="compatibility-mode-icon">
+                <FileJson />
+              </span>
+              <div>
+                <strong>Legacy JSON</strong>
+                <small>
+                  Replaces LMU&apos;s saved binding file. Changes take effect
+                  after restarting the game.
+                </small>
+              </div>
+              <em>{inputMode === "legacy" ? "Active" : "Fallback"}</em>
+            </article>
+          </div>
+
+          <details className="compatibility-method-details">
+            <summary>
               <span>
                 <small>Advanced compatibility</small>
                 <strong>Change the global input method</strong>
@@ -1134,7 +1129,7 @@ export function SettingsPage(props: Props) {
               </small>
             </div>
           </details>
-        </>
+        </section>
       )}
 
       {activeSection === "data" && (
