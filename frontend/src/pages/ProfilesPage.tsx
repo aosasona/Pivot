@@ -202,6 +202,24 @@ export function ProfilesPage(props: Props) {
             placeholder="Search your profiles"
           />
         </div>
+        {!classicLayout &&
+          (wheelOptions.length > 0 || classTags.length > 0) && (
+            <div className="category-browser">
+              <SearchSelect
+                label="Wheel"
+                value={wheelFilter}
+                options={wheelOptions}
+                onChange={setWheelFilter}
+              />
+              <SearchSelect
+                label={isLmu ? "Class" : isGeneric ? "Tag" : "Car tag"}
+                value={classFilter}
+                options={classTags}
+                formatOption={isLmu ? displayClassTag : undefined}
+                onChange={setClassFilter}
+              />
+            </div>
+          )}
         <div className="profile-tools">
           <div className="capture-box">
             <input
@@ -239,7 +257,7 @@ export function ProfilesPage(props: Props) {
           )}
         </div>
       </div>
-      {(wheelOptions.length > 0 || classTags.length > 0) && (
+      {classicLayout && (wheelOptions.length > 0 || classTags.length > 0) && (
         <div className="category-browser">
           <SearchSelect
             label="Wheel"
@@ -358,152 +376,154 @@ export function ProfilesPage(props: Props) {
         </div>
         {selected ? (
           <aside className="profile-detail-pane">
-            <header className="profile-detail-head">
-              <WheelImage
-                wheelId={selected.wheelId}
-                hasImage={selected.hasWheelImage}
-                alt={`${selected.wheelName ?? selected.name} wheel`}
-                className="profile-detail-wheel"
-                revision={wheelImageRevision}
-              />
-              <div className="profile-detail-identity">
-                <span className="eyebrow">
-                  {selectedIsLive
-                    ? "Live profile"
-                    : selectedIsPrepared
-                      ? "Prepared profile"
-                      : "Selected profile"}
-                </span>
-                <h3>{selected.name}</h3>
-                <div className="profile-detail-meta">
-                  <small>{wheelLabel(selected) ?? "No wheel assigned"}</small>
-                  <span className="profile-tags compact-tags">
-                    {selected.classTags.map((tag) => (
-                      <span
-                        className={`class-tag class-${classSlug(tag)}`}
-                        key={`detail-class-${tag}`}
-                      >
-                        {isLmu ? displayClassTag(tag) : tag}
-                      </span>
-                    ))}
-                    {!selected.classTags.length && (
-                      <span className="generic-tag">Generic</span>
-                    )}
-                  </span>
-                </div>
-              </div>
-              <div className="profile-detail-head-controls">
-                {selectedIsReady ? (
-                  <span
-                    className="profile-route-state"
-                    title={
-                      selectedIsLive
-                        ? `${routing.identity ?? "vJoy"} · ${routing.selectionReason ?? "Active profile"}`
-                        : "LMU will load this profile the next time it starts."
-                    }
-                  >
-                    <CircleCheck /> {selectedIsLive ? "Live" : "Prepared"}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="primary compact"
-                    disabled={busy}
-                    onClick={() => onActivate(selected)}
-                  >
-                    <Play />{" "}
-                    {legacyMode
-                      ? selected.id === activeId && activeDirty
-                        ? "Restore"
-                        : "Prepare"
-                      : "Use live"}
-                  </button>
-                )}
-                <ActionMenu
-                  items={[
-                    {
-                      label: "Edit button mappings",
-                      onSelect: () => onDetailTabChange("buttons"),
-                    },
-                    {
-                      label: "Open Legacy LMU file tools",
-                      hidden: !isLmu,
-                      onSelect: () => onDetailTabChange("lmu-file"),
-                    },
-                    {
-                      label: "Duplicate profile",
-                      onSelect: () => onDuplicate(selected),
-                    },
-                    {
-                      label: "Show profiles folder",
-                      onSelect: onReveal,
-                    },
-                    {
-                      label: "Update from LMU",
-                      hidden:
-                        !legacyMode ||
-                        !selected.differsFromLive ||
-                        (selected.id === activeId && !activeDirty),
-                      separatorBefore: true,
-                      onSelect: () =>
-                        setConfirmation({
-                          title: `Update ${selected.name} from LMU?`,
-                          description:
-                            "This replaces the saved profile with LMU's current bindings. A recovery backup will be created first.",
-                          confirmLabel: "Update from LMU",
-                          onConfirm: () => {
-                            onUpdate(selected);
-                            setConfirmation(null);
-                          },
-                        }),
-                    },
-                    {
-                      label: "Delete profile",
-                      danger: true,
-                      separatorBefore: !selected.differsFromLive,
-                      onSelect: () =>
-                        setConfirmation({
-                          title: `Delete ${selected.name}?`,
-                          description:
-                            "This permanently removes the saved profile. LMU's live configuration and the shared wheel library are not changed.",
-                          confirmLabel: "Delete profile",
-                          danger: true,
-                          onConfirm: () => {
-                            onDelete(selected);
-                            setConfirmation(null);
-                          },
-                        }),
-                    },
-                  ]}
+            <div className="profile-detail-top">
+              <header className="profile-detail-head">
+                <WheelImage
+                  wheelId={selected.wheelId}
+                  hasImage={selected.hasWheelImage}
+                  alt={`${selected.wheelName ?? selected.name} wheel`}
+                  className="profile-detail-wheel"
+                  revision={wheelImageRevision}
                 />
-              </div>
-            </header>
-            <nav className="profile-detail-tabs" aria-label="Profile section">
-              <button
-                className={detailTab === "overview" ? "active" : ""}
-                onClick={() => onDetailTabChange("overview")}
-              >
-                <IdCard /> Overview
-              </button>
-              <button
-                className={detailTab === "buttons" ? "active" : ""}
-                onClick={() => onDetailTabChange("buttons")}
-              >
-                <Gamepad2 /> Buttons
-              </button>
-              <button
-                className={detailTab === "clutch" ? "active" : ""}
-                onClick={() => onDetailTabChange("clutch")}
-              >
-                <Gauge /> Clutch
-              </button>
-              <button
-                className={detailTab === "system" ? "active" : ""}
-                onClick={() => onDetailTabChange("system")}
-              >
-                <Mic2 /> System actions
-              </button>
-            </nav>
+                <div className="profile-detail-identity">
+                  <span className="eyebrow">
+                    {selectedIsLive
+                      ? "Live profile"
+                      : selectedIsPrepared
+                        ? "Prepared profile"
+                        : "Selected profile"}
+                  </span>
+                  <h3>{selected.name}</h3>
+                  <div className="profile-detail-meta">
+                    <small>{wheelLabel(selected) ?? "No wheel assigned"}</small>
+                    <span className="profile-tags compact-tags">
+                      {selected.classTags.map((tag) => (
+                        <span
+                          className={`class-tag class-${classSlug(tag)}`}
+                          key={`detail-class-${tag}`}
+                        >
+                          {isLmu ? displayClassTag(tag) : tag}
+                        </span>
+                      ))}
+                      {!selected.classTags.length && (
+                        <span className="generic-tag">Generic</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+                <div className="profile-detail-head-controls">
+                  {selectedIsReady ? (
+                    <span
+                      className="profile-route-state"
+                      title={
+                        selectedIsLive
+                          ? `${routing.identity ?? "vJoy"} · ${routing.selectionReason ?? "Active profile"}`
+                          : "LMU will load this profile the next time it starts."
+                      }
+                    >
+                      <CircleCheck /> {selectedIsLive ? "Live" : "Prepared"}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="primary compact"
+                      disabled={busy}
+                      onClick={() => onActivate(selected)}
+                    >
+                      <Play />{" "}
+                      {legacyMode
+                        ? selected.id === activeId && activeDirty
+                          ? "Restore"
+                          : "Prepare"
+                        : "Use live"}
+                    </button>
+                  )}
+                  <ActionMenu
+                    items={[
+                      {
+                        label: "Edit button mappings",
+                        onSelect: () => onDetailTabChange("buttons"),
+                      },
+                      {
+                        label: "Open Legacy LMU file tools",
+                        hidden: !isLmu,
+                        onSelect: () => onDetailTabChange("lmu-file"),
+                      },
+                      {
+                        label: "Duplicate profile",
+                        onSelect: () => onDuplicate(selected),
+                      },
+                      {
+                        label: "Show profiles folder",
+                        onSelect: onReveal,
+                      },
+                      {
+                        label: "Update from LMU",
+                        hidden:
+                          !legacyMode ||
+                          !selected.differsFromLive ||
+                          (selected.id === activeId && !activeDirty),
+                        separatorBefore: true,
+                        onSelect: () =>
+                          setConfirmation({
+                            title: `Update ${selected.name} from LMU?`,
+                            description:
+                              "This replaces the saved profile with LMU's current bindings. A recovery backup will be created first.",
+                            confirmLabel: "Update from LMU",
+                            onConfirm: () => {
+                              onUpdate(selected);
+                              setConfirmation(null);
+                            },
+                          }),
+                      },
+                      {
+                        label: "Delete profile",
+                        danger: true,
+                        separatorBefore: !selected.differsFromLive,
+                        onSelect: () =>
+                          setConfirmation({
+                            title: `Delete ${selected.name}?`,
+                            description:
+                              "This permanently removes the saved profile. LMU's live configuration and the shared wheel library are not changed.",
+                            confirmLabel: "Delete profile",
+                            danger: true,
+                            onConfirm: () => {
+                              onDelete(selected);
+                              setConfirmation(null);
+                            },
+                          }),
+                      },
+                    ]}
+                  />
+                </div>
+              </header>
+              <nav className="profile-detail-tabs" aria-label="Profile section">
+                <button
+                  className={detailTab === "overview" ? "active" : ""}
+                  onClick={() => onDetailTabChange("overview")}
+                >
+                  <IdCard /> Overview
+                </button>
+                <button
+                  className={detailTab === "buttons" ? "active" : ""}
+                  onClick={() => onDetailTabChange("buttons")}
+                >
+                  <Gamepad2 /> Buttons
+                </button>
+                <button
+                  className={detailTab === "clutch" ? "active" : ""}
+                  onClick={() => onDetailTabChange("clutch")}
+                >
+                  <Gauge /> Clutch
+                </button>
+                <button
+                  className={detailTab === "system" ? "active" : ""}
+                  onClick={() => onDetailTabChange("system")}
+                >
+                  <Mic2 /> System actions
+                </button>
+              </nav>
+            </div>
             {detailTab === "overview" && (
               <div className="profile-detail-section">
                 <div className="profile-detail-metrics">
