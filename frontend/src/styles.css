@@ -5593,6 +5593,214 @@ textarea,
     border-left: 0;
   }
 }
+
+/* Graphite content pass: keep the shell quiet and let information, rather
+   than nested cards, establish hierarchy. */
+.topbar {
+  min-height: 72px;
+  padding: 14px 24px 13px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  background: #0d0d0d;
+}
+.topbar h1 {
+  margin-top: 2px;
+  font-size: calc(25px * var(--font-scale));
+  letter-spacing: -0.55px;
+}
+.topbar .eyebrow {
+  color: #656565;
+  font-size: calc(10px * var(--font-scale));
+}
+.content {
+  padding: 16px 24px 22px;
+}
+.dashboard-grid {
+  gap: 10px;
+}
+.startup-health {
+  min-height: 43px;
+  margin-bottom: 10px;
+  padding: 8px 11px;
+  border-color: rgba(198, 243, 107, 0.18);
+  background: #141611;
+}
+.startup-health small {
+  font-size: calc(10px * var(--font-scale));
+}
+.startup-health .ghost {
+  min-height: 29px;
+  padding: 0 9px;
+  border-color: rgba(255, 255, 255, 0.065);
+  background: transparent;
+}
+.hero-card {
+  min-height: 190px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.75fr);
+  border-color: rgba(255, 255, 255, 0.085);
+  background: linear-gradient(90deg, #151515 0%, #131313 63%, #151712 100%);
+}
+.hero-card::before {
+  display: none;
+}
+.hero-copy {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 24px 28px;
+}
+.chip {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #9dbb60;
+  font-size: calc(10px * var(--font-scale));
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.hero-copy h2 {
+  margin: 11px 0 5px;
+  font-size: calc(27px * var(--font-scale));
+  letter-spacing: -0.7px;
+}
+.hero-copy p {
+  margin: 0;
+  color: #777;
+  font-size: calc(12px * var(--font-scale));
+}
+.hero-actions {
+  flex-wrap: wrap;
+  margin-top: 17px;
+}
+.wheel-stage {
+  min-height: 188px;
+  overflow: hidden;
+}
+.wheel-stage img {
+  width: min(88%, 390px);
+  max-height: 166px;
+  transform: none;
+  filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.52));
+}
+.wheel-stage .halo {
+  width: 230px;
+  height: 120px;
+  background: rgba(198, 243, 107, 0.075);
+  filter: blur(44px);
+}
+.metric-card,
+.panel {
+  border-color: rgba(255, 255, 255, 0.075);
+  background: #141414;
+}
+.metric-card {
+  min-height: 74px;
+  gap: 11px;
+  padding: 11px 14px;
+}
+.metric-icon {
+  width: 32px;
+  height: 32px;
+  background: transparent !important;
+}
+.metric-icon svg {
+  width: 16px;
+}
+.metric-card strong {
+  margin: 0;
+  font-size: calc(18px * var(--font-scale));
+}
+.metric-card strong.word {
+  font-size: calc(14px * var(--font-scale));
+}
+.metric-card span,
+.metric-card small {
+  font-size: calc(10px * var(--font-scale));
+}
+.car-context-card {
+  padding: 14px 17px 12px;
+}
+.car-context-heading h3 {
+  font-size: calc(14px * var(--font-scale));
+}
+.car-context-details {
+  gap: 15px;
+  margin-top: 12px;
+}
+.car-context-details > svg {
+  width: 19px;
+}
+.car-context-footer {
+  margin: 12px -17px -12px;
+  padding: 9px 17px;
+  background: #111;
+}
+.recent,
+.quick-actions {
+  padding: 15px 16px;
+}
+.section-head {
+  margin-bottom: 9px;
+}
+.section-head h3 {
+  font-size: calc(15px * var(--font-scale));
+}
+.profile-strip {
+  gap: 0 14px;
+}
+.mini-profile {
+  min-width: 0;
+  padding: 10px 7px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+.mini-profile:hover {
+  border-color: var(--line);
+  background: #191919;
+}
+.mini-profile.active {
+  border-color: var(--line);
+  box-shadow: inset 2px 0 0 var(--lime);
+  background: rgba(198, 243, 107, 0.045);
+}
+.mini-profile-wheel {
+  width: 40px;
+  height: 34px;
+  background: #101010;
+}
+.quick-actions button {
+  padding: 10px 2px;
+}
+.workspace-overview {
+  gap: 10px;
+}
+.workspace-overview-hero {
+  padding: 22px 24px;
+  background: #141414;
+}
+.workspace-overview-hero h2 {
+  font-size: calc(26px * var(--font-scale));
+}
+.workspace-overview-status {
+  margin-top: 15px;
+}
+.workspace-overview-status > span {
+  min-height: 30px;
+  background: #101010;
+}
+@media (max-width: 1040px) {
+  .hero-card {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+  .hero-copy {
+    padding-right: 12px;
+  }
+  .wheel-stage img {
+    width: 96%;
+  }
+}
 @media (max-width: 600px) {
   .automatic-selection-summary {
     grid-template-columns: 1fr;
