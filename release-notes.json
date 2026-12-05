@@ -1,11 +1,11 @@
 {
-  "version": "0.6.21",
-  "title": "A cleaner Pivot workspace",
-  "summary": "A focused graphite redesign makes profiles, workspaces, and everyday controls clearer and faster to use.",
+  "version": "0.6.22",
+  "title": "Profiles and racing status at a glance",
+  "summary": "A redesigned garage and LMU dashboard put profiles, live routing, game context, and everyday controls within immediate reach.",
   "highlights": [
-    "Use the refined neutral graphite interface with squared surfaces, clearer hierarchy, and a more seamless custom title bar.",
-    "Switch workspaces from a compact sidebar menu without repetitive descriptions or acronyms.",
-    "Create, rename, and remove generic workspaces for games and applications beyond the built-in simulators.",
-    "Keep remapping and profile activation controls visible and understandable throughout the workspace."
+    "Browse profiles in an image-led horizontal garage while keeping the selected profile's controls in a spacious editor below.",
+    "See more button mappings at once with a denser editor, compact live-input rail, and less repeated interface chrome.",
+    "Use the new LMU command-center Overview to monitor routing, automatic selection, game context, and vJoy health at a glance.",
+    "Switch among recent profiles directly from Overview, or restore the classic profile sidebar layout from Settings."
   ]
 }
