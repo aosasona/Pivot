@@ -1,11 +1,11 @@
 {
-  "version": "0.6.22",
-  "title": "Profiles and racing status at a glance",
-  "summary": "A redesigned garage and LMU dashboard put profiles, live routing, game context, and everyday controls within immediate reach.",
+  "version": "0.6.23",
+  "title": "Cleaner controls, fewer layers",
+  "summary": "Settings, device management, and Virtual Input now use clearer, denser layouts that keep everyday controls visible without burying them in nested cards.",
   "highlights": [
-    "Browse profiles in an image-led horizontal garage while keeping the selected profile's controls in a spacious editor below.",
-    "See more button mappings at once with a denser editor, compact live-input rail, and less repeated interface chrome.",
-    "Use the new LMU command-center Overview to monitor routing, automatic selection, game context, and vJoy health at a glance.",
-    "Switch among recent profiles directly from Overview, or restore the classic profile sidebar layout from Settings."
+    "Navigate Settings with compact horizontal sections, a clearer compatibility area, and less duplicated interface chrome.",
+    "Manage wheels and controller identities in a redesigned device library with more useful space for images and details.",
+    "Configure Virtual Input from a focused status and setup workspace with routing health, vJoy capacity, and guided setup easier to scan.",
+    "Enjoy consistent dark surfaces, spacing, typography, and action hierarchy across the redesigned pages."
   ]
 }
