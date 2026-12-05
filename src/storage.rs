@@ -709,6 +709,27 @@ fn validate_workspaces(workspaces: &[Workspace], active_workspace_id: &str) -> R
     Ok(())
 }
 
+fn validate_workspace_name(
+    name: &str,
+    workspaces: &[Workspace],
+    current_workspace_id: Option<&str>,
+) -> Result<String> {
+    let name = name.trim();
+    ensure!(!name.is_empty(), "Workspace name must not be empty.");
+    ensure!(
+        name.chars().count() <= 80,
+        "Workspace name must be 80 characters or shorter."
+    );
+    ensure!(
+        !workspaces.iter().any(|workspace| {
+            Some(workspace.id.as_str()) != current_workspace_id
+                && workspace.name.eq_ignore_ascii_case(name)
+        }),
+        "A workspace with that name already exists."
+    );
+    Ok(name.to_owned())
+}
+
 fn default_ui_font_scale() -> f32 {
     1.0
 }
@@ -1005,6 +1026,85 @@ impl Store {
             self.settings.input_mode = InputMode::Virtual;
         }
         self.save_settings()
+    }
+
+    pub fn create_workspace(&mut self, name: &str) -> Result<Workspace> {
+        let name = validate_workspace_name(name, &self.settings.workspaces, None)?;
+        let workspace = Workspace {
+            id: format!("workspace-{}", Uuid::new_v4()),
+            name,
+            kind: WorkspaceKind::Generic,
+        };
+        self.settings.workspaces.push(workspace.clone());
+        self.settings.active_workspace_id = workspace.id.clone();
+        self.settings.input_mode = InputMode::Virtual;
+        self.save_settings()?;
+        Ok(workspace)
+    }
+
+    pub fn validate_new_workspace(&self, name: &str) -> Result<()> {
+        validate_workspace_name(name, &self.settings.workspaces, None).map(|_| ())
+    }
+
+    pub fn rename_workspace(&mut self, workspace_id: &str, name: &str) -> Result<Workspace> {
+        let index = self
+            .settings
+            .workspaces
+            .iter()
+            .position(|workspace| workspace.id == workspace_id)
+            .context("That workspace no longer exists.")?;
+        ensure!(
+            self.settings.workspaces[index].kind == WorkspaceKind::Generic,
+            "Built-in workspaces cannot be renamed."
+        );
+        let name = validate_workspace_name(name, &self.settings.workspaces, Some(workspace_id))?;
+        self.settings.workspaces[index].name = name;
+        let workspace = self.settings.workspaces[index].clone();
+        self.save_settings()?;
+        Ok(workspace)
+    }
+
+    pub fn delete_workspace(&mut self, workspace_id: &str) -> Result<()> {
+        self.validate_workspace_deletion(workspace_id)?;
+        let was_active = self.settings.active_workspace_id == workspace_id;
+        self.settings
+            .workspaces
+            .retain(|candidate| candidate.id != workspace_id);
+        self.settings
+            .workspace_virtual_layouts
+            .retain(|entry| entry.workspace_id != workspace_id);
+        self.settings
+            .workspace_clutch_settings
+            .retain(|entry| entry.workspace_id != workspace_id);
+        self.settings
+            .class_profile_defaults
+            .retain(|entry| entry.workspace_id != workspace_id);
+        if was_active {
+            self.settings.active_workspace_id = default_active_workspace_id();
+        }
+        self.save_settings()
+    }
+
+    pub fn validate_workspace_deletion(&self, workspace_id: &str) -> Result<()> {
+        let workspace = self
+            .settings
+            .workspaces
+            .iter()
+            .find(|workspace| workspace.id == workspace_id)
+            .cloned()
+            .context("That workspace no longer exists.")?;
+        ensure!(
+            workspace.kind == WorkspaceKind::Generic,
+            "Built-in workspaces cannot be deleted."
+        );
+        ensure!(
+            !self
+                .profiles()?
+                .iter()
+                .any(|profile| profile.workspace_id == workspace_id),
+            "Delete this workspace's profiles before deleting it."
+        );
+        Ok(())
     }
 
     pub fn set_virtual_profile_default(
@@ -4798,6 +4898,43 @@ mod tests {
         assert_eq!(wheels.len(), 1);
         assert_eq!(wheels[0].id, wheel.id);
         assert_eq!(store.profiles().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn creates_renames_and_safely_deletes_generic_workspaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("lmukit");
+        let mut store = Store::open_at(root.clone()).unwrap();
+
+        let workspace = store.create_workspace("  RaceLab  ").unwrap();
+        assert_eq!(workspace.name, "RaceLab");
+        assert_eq!(workspace.kind, WorkspaceKind::Generic);
+        assert_eq!(store.active_workspace().id, workspace.id);
+        assert_eq!(store.settings.input_mode, InputMode::Virtual);
+
+        let renamed = store.rename_workspace(&workspace.id, "Overlays").unwrap();
+        assert_eq!(renamed.name, "Overlays");
+        let profile = store.create_virtual_profile("Overlay controls").unwrap();
+        assert!(store.delete_workspace(&workspace.id).is_err());
+
+        store.delete(&profile).unwrap();
+        store.delete_workspace(&workspace.id).unwrap();
+        assert_eq!(store.active_workspace().id, LMU_WORKSPACE_ID);
+        assert!(
+            !store
+                .workspaces()
+                .iter()
+                .any(|candidate| candidate.id == workspace.id)
+        );
+
+        let reopened = Store::open_at(root).unwrap();
+        assert_eq!(reopened.active_workspace().id, LMU_WORKSPACE_ID);
+        assert!(
+            !reopened
+                .workspaces()
+                .iter()
+                .any(|candidate| candidate.id == workspace.id)
+        );
     }
 
     #[test]

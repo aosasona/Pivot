@@ -10,8 +10,8 @@ use lmukit_core::storage::{
     VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonHold, VirtualButtonMapping,
     VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl,
     VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode, VirtualProfileMapping, Wheel,
-    WheelControlLabel, WorkspaceClutchSettings, WorkspaceKind, resolve_virtual_button_mappings,
-    validate_assetto_corsa_root, validate_companion_apps_for_mode,
+    WheelControlLabel, Workspace, WorkspaceClutchSettings, WorkspaceKind,
+    resolve_virtual_button_mappings, validate_assetto_corsa_root, validate_companion_apps_for_mode,
 };
 use lmukit_virtual::{
     AxisCalibration, ClutchInput, ClutchMode, ClutchProcessor, EncoderGroup, EncoderMode,
@@ -916,6 +916,109 @@ fn set_active_workspace(
         let mut store = state.0.lock().map_err(|error| error.to_string())?;
         store
             .set_active_workspace(workspace_id.trim())
+            .map_err(|error| error.to_string())?;
+        store
+            .active_workspace_profiles()
+            .map_err(|error| error.to_string())?
+    };
+    hotkey_state
+        .0
+        .send(HotkeyUpdate::Profiles(profile_shortcuts(&profiles)))
+        .map_err(|_| "The shortcut worker is not running.".to_owned())?;
+    hotkey_state
+        .0
+        .send(HotkeyUpdate::VirtualSetup(false))
+        .map_err(|_| "The shortcut worker is not running.".to_owned())?;
+    pause_auto_profile_selection(&auto_state, "workspace changed");
+    Ok(())
+}
+
+#[tauri::command]
+fn create_workspace(
+    name: String,
+    state: State<'_, AppState>,
+    routing_state: State<'_, VirtualRoutingState>,
+    setup_state: State<'_, VirtualSetupState>,
+    hotkey_state: State<'_, HotkeyState>,
+    auto_state: State<'_, AutoProfileState>,
+) -> Result<Workspace, String> {
+    {
+        let store = state.0.lock().map_err(|error| error.to_string())?;
+        store
+            .validate_new_workspace(&name)
+            .map_err(|error| error.to_string())?;
+    }
+    let _operation = routing_state
+        .operation
+        .lock()
+        .map_err(|error| error.to_string())?;
+    cancel_temporary_routing_pause(&routing_state, &auto_state);
+    stop_virtual_routing_inner(&routing_state)?;
+    {
+        let mut setup = setup_state.0.lock().map_err(|error| error.to_string())?;
+        setup.active = false;
+        setup.pending_action = None;
+    }
+    let workspace = {
+        let mut store = state.0.lock().map_err(|error| error.to_string())?;
+        store
+            .create_workspace(&name)
+            .map_err(|error| error.to_string())?
+    };
+    hotkey_state
+        .0
+        .send(HotkeyUpdate::Profiles(Vec::new()))
+        .map_err(|_| "The shortcut worker is not running.".to_owned())?;
+    hotkey_state
+        .0
+        .send(HotkeyUpdate::VirtualSetup(false))
+        .map_err(|_| "The shortcut worker is not running.".to_owned())?;
+    pause_auto_profile_selection(&auto_state, "workspace changed");
+    Ok(workspace)
+}
+
+#[tauri::command]
+fn rename_workspace(
+    workspace_id: String,
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<Workspace, String> {
+    let mut store = state.0.lock().map_err(|error| error.to_string())?;
+    store
+        .rename_workspace(workspace_id.trim(), &name)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn delete_workspace(
+    workspace_id: String,
+    state: State<'_, AppState>,
+    routing_state: State<'_, VirtualRoutingState>,
+    setup_state: State<'_, VirtualSetupState>,
+    hotkey_state: State<'_, HotkeyState>,
+    auto_state: State<'_, AutoProfileState>,
+) -> Result<(), String> {
+    {
+        let store = state.0.lock().map_err(|error| error.to_string())?;
+        store
+            .validate_workspace_deletion(workspace_id.trim())
+            .map_err(|error| error.to_string())?;
+    }
+    let _operation = routing_state
+        .operation
+        .lock()
+        .map_err(|error| error.to_string())?;
+    cancel_temporary_routing_pause(&routing_state, &auto_state);
+    stop_virtual_routing_inner(&routing_state)?;
+    {
+        let mut setup = setup_state.0.lock().map_err(|error| error.to_string())?;
+        setup.active = false;
+        setup.pending_action = None;
+    }
+    let profiles = {
+        let mut store = state.0.lock().map_err(|error| error.to_string())?;
+        store
+            .delete_workspace(workspace_id.trim())
             .map_err(|error| error.to_string())?;
         store
             .active_workspace_profiles()
@@ -6410,6 +6513,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             snapshot,
             set_active_workspace,
+            create_workspace,
+            rename_workspace,
+            delete_workspace,
             activate_profile,
             remove_profile_device,
             save_profile_wheel_image,
