@@ -28,6 +28,7 @@ export function LiveInputGrid({
   );
   const labelsRef = useRef(labels);
   const [devices, setDevices] = useState<LiveInputDevice[]>([]);
+  const [deviceFilter, setDeviceFilter] = useState("all");
   const [pressed, setPressed] = useState<Record<string, number[]>>({});
   const [latest, setLatest] = useState<LiveInputEvent | null>(null);
   const [selected, setSelected] = useState<SelectedControl | null>(null);
@@ -43,6 +44,15 @@ export function LiveInputGrid({
     setSelected(null);
     setDraftLabel("");
   }, [wheelId]);
+
+  useEffect(() => {
+    if (
+      deviceFilter !== "all" &&
+      !devices.some((device) => device.deviceId === deviceFilter)
+    ) {
+      setDeviceFilter("all");
+    }
+  }, [deviceFilter, devices]);
 
   useEffect(() => {
     let mounted = true;
@@ -128,14 +138,27 @@ export function LiveInputGrid({
     }
   };
 
+  const visibleDevices =
+    deviceFilter === "all"
+      ? devices
+      : devices.filter((device) => device.deviceId === deviceFilter);
+  const namedControlCount = labels.filter((label) =>
+    devices.some((device) => device.deviceId === label.deviceId),
+  ).length;
+
   return (
     <aside className="live-input-rail" aria-label="Live controller inputs">
       <header>
-        <span>
+        <span className="live-input-title">
           <Gamepad2 />
-          <strong>Live inputs</strong>
+          <span>
+            <strong>Input monitor</strong>
+            <small>Press a control to identify or name it</small>
+          </span>
         </span>
-        <small>Always listening</small>
+        <span className="live-input-listening">
+          <i /> Live
+        </span>
       </header>
       {error && <p className="live-input-error">{error}</p>}
       {!error && !devices.length && (
@@ -147,8 +170,29 @@ export function LiveInputGrid({
           </span>
         </div>
       )}
+      {!!devices.length && (
+        <div className="live-input-filter">
+          <label>
+            <span>Device</span>
+            <select
+              value={deviceFilter}
+              onChange={(event) => setDeviceFilter(event.target.value)}
+            >
+              <option value="all">All connected devices</option>
+              {devices.map((device) => (
+                <option value={device.deviceId} key={device.deviceId}>
+                  {device.deviceName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            {devices.length} connected · {namedControlCount} named
+          </span>
+        </div>
+      )}
       <div className="live-input-devices">
-        {devices.map((device) => {
+        {visibleDevices.map((device) => {
           const held = new Set(pressed[device.deviceId] ?? []);
           const buttonCount = Math.max(
             device.buttonCount,
@@ -197,7 +241,10 @@ export function LiveInputGrid({
                       })
                     }
                   >
-                    {button}
+                    <span>{button}</span>
+                    {findControlLabel(labels, device.deviceId, button) && (
+                      <i aria-hidden="true" />
+                    )}
                   </button>
                 ))}
               </div>
@@ -213,10 +260,13 @@ export function LiveInputGrid({
             void saveLabel();
           }}
         >
+          <div className="live-input-selection">
+            <span>Selected control</span>
+            <strong>Button {selected.buttonId}</strong>
+            <small>{selected.deviceName}</small>
+          </div>
           <label>
-            <span>
-              Name {selected.deviceName} button {selected.buttonId}
-            </span>
+            <span>Control name</span>
             <input
               value={draftLabel}
               maxLength={60}
@@ -262,18 +312,22 @@ export function LiveInputGrid({
         <footer>
           <span className={latest.pressed ? "pressed" : ""} />
           <div>
+            <small>Last input</small>
             <strong>
               {findControlLabel(labels, latest.deviceId, latest.buttonId)
                 ? findControlLabel(labels, latest.deviceId, latest.buttonId)
                 : `Button ${latest.buttonId}`}
             </strong>
-            <small>
+            <small className="live-input-identity">
               {latest.deviceName}
               {findControlLabel(labels, latest.deviceId, latest.buttonId)
                 ? ` · Button ${latest.buttonId}`
                 : ""}
             </small>
           </div>
+          <em className={latest.pressed ? "pressed" : ""}>
+            {latest.pressed ? "Pressed" : "Released"}
+          </em>
         </footer>
       )}
     </aside>
