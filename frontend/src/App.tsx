@@ -927,6 +927,19 @@ export default function App() {
       setSnapshot((current) => ({ ...current, uiFontScale: scale }));
       setNotice(`Text size set to ${Math.round(scale * 100)}%.`);
     });
+  const setClassicProfileLayout = (enabled: boolean) =>
+    withBusy(async () => {
+      await invoke("set_classic_profile_layout", { enabled });
+      setSnapshot((current) => ({
+        ...current,
+        classicProfileLayout: enabled,
+      }));
+      setNotice(
+        enabled
+          ? "Classic profile sidebar enabled."
+          : "Image-led profile garage enabled.",
+      );
+    });
   const setVirtualAutoStart = (enabled: boolean) =>
     withBusy(async () => {
       await invoke("set_virtual_auto_start", { enabled });
@@ -1243,6 +1256,7 @@ export default function App() {
                     setDismissedDirtyProfileId(active?.id ?? null)
                   }
                   loading={loading}
+                  classicLayout={snapshot.classicProfileLayout}
                   setQuery={setQuery}
                   setSelectedId={selectProfile}
                   onActivate={activate}
@@ -1323,6 +1337,7 @@ export default function App() {
               {page === "settings" && (
                 <SettingsPage
                   fontScale={snapshot.uiFontScale}
+                  classicProfileLayout={snapshot.classicProfileLayout}
                   busy={busy}
                   profiles={snapshot.profiles}
                   configPath={snapshot.lmuConfigPath}
@@ -1335,6 +1350,7 @@ export default function App() {
                   workspaceKind={snapshot.activeWorkspaceKind}
                   appUpdate={updater.state}
                   onSaveFontScale={saveFontScale}
+                  onSetClassicProfileLayout={setClassicProfileLayout}
                   onSetVirtualAutoStart={setVirtualAutoStart}
                   onInputModeChange={changeInputMode}
                   onSaveAssettoCorsaPath={saveAssettoCorsaPath}

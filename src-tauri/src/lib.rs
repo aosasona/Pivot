@@ -680,6 +680,7 @@ struct AppSnapshot {
     assetto_corsa_path: String,
     active_profile_dirty: Option<bool>,
     ui_font_scale: f32,
+    classic_profile_layout: bool,
     input_mode: InputMode,
     auto_start_virtual_profile: bool,
     companion_apps: Vec<CompanionApp>,
@@ -876,6 +877,7 @@ fn snapshot(state: State<'_, AppState>) -> Result<AppSnapshot, String> {
             None
         },
         ui_font_scale: store.settings.ui_font_scale,
+        classic_profile_layout: store.settings.classic_profile_layout,
         input_mode: store.settings.input_mode,
         auto_start_virtual_profile: store.settings.auto_start_virtual_profile,
         companion_apps: store.settings.companion_apps.clone(),
@@ -1043,6 +1045,13 @@ fn set_ui_font_scale(scale: f32, state: State<'_, AppState>) -> Result<(), Strin
     }
     let mut store = state.0.lock().map_err(|error| error.to_string())?;
     store.settings.ui_font_scale = scale;
+    store.save_settings().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn set_classic_profile_layout(enabled: bool, state: State<'_, AppState>) -> Result<(), String> {
+    let mut store = state.0.lock().map_err(|error| error.to_string())?;
+    store.settings.classic_profile_layout = enabled;
     store.save_settings().map_err(|error| error.to_string())
 }
 
@@ -6554,6 +6563,7 @@ pub fn run() {
             listen_for_profile_binding,
             cancel_binding_lookup,
             set_ui_font_scale,
+            set_classic_profile_layout,
             set_assetto_corsa_path,
             set_input_mode,
             set_virtual_auto_start,

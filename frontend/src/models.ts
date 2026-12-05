@@ -70,6 +70,7 @@ export type Snapshot = {
   assettoCorsaPath: string;
   activeProfileDirty: boolean | null;
   uiFontScale: number;
+  classicProfileLayout: boolean;
   inputMode: "legacy" | "virtual";
   autoStartVirtualProfile: boolean;
   companionApps: CompanionApp[];
@@ -441,6 +442,7 @@ export const emptySnapshot: Snapshot = {
   assettoCorsaPath: "",
   activeProfileDirty: null,
   uiFontScale: 1,
+  classicProfileLayout: false,
   inputMode: "legacy",
   autoStartVirtualProfile: false,
   companionApps: [],

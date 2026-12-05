@@ -58,6 +58,7 @@ type Props = {
   inputMode: InputMode;
   routing: VirtualRoutingStatus;
   loading: boolean;
+  classicLayout: boolean;
   setQuery: (value: string) => void;
   setSelectedId: (value: string) => void;
   onActivate: (profile: Profile) => void;
@@ -112,6 +113,7 @@ export function ProfilesPage(props: Props) {
     inputMode,
     routing,
     loading,
+    classicLayout,
     setQuery,
     setSelectedId,
     onActivate,
@@ -254,7 +256,9 @@ export function ProfilesPage(props: Props) {
           />
         </div>
       )}
-      <div className="profiles-workspace">
+      <div
+        className={`profiles-workspace ${classicLayout ? "classic" : "gallery"}`}
+      >
         <div className="profile-list-pane">
           <header className="profile-list-head">
             <div>

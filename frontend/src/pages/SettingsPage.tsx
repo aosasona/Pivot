@@ -9,6 +9,7 @@ import {
   FileJson,
   FolderOpen,
   Gamepad2,
+  LayoutGrid,
   LoaderCircle,
   Minus,
   Plus,
@@ -49,6 +50,7 @@ const formatBytes = (bytes: number) =>
 
 type Props = {
   fontScale: number;
+  classicProfileLayout: boolean;
   busy: boolean;
   profiles: Profile[];
   configPath: string;
@@ -61,6 +63,7 @@ type Props = {
   workspaceKind: Workspace["kind"];
   appUpdate: AppUpdateState;
   onSaveFontScale: (scale: number) => void;
+  onSetClassicProfileLayout: (enabled: boolean) => void;
   onSetVirtualAutoStart: (enabled: boolean) => void;
   onInputModeChange: (mode: InputMode) => void;
   onSaveAssettoCorsaPath: (path: string) => void;
@@ -99,6 +102,7 @@ type CompanionAppIssue = {
 export function SettingsPage(props: Props) {
   const {
     fontScale,
+    classicProfileLayout,
     busy,
     profiles,
     configPath,
@@ -111,6 +115,7 @@ export function SettingsPage(props: Props) {
     workspaceKind,
     appUpdate,
     onSaveFontScale,
+    onSetClassicProfileLayout,
     onSetVirtualAutoStart,
     onInputModeChange,
     onSaveAssettoCorsaPath,
@@ -526,6 +531,33 @@ export function SettingsPage(props: Props) {
           </button>
           <strong>{Math.round(draftScale * 100)}%</strong>
         </div>
+      </section>
+
+      <section className="settings-card">
+        <SettingsHeading
+          icon={<LayoutGrid />}
+          eyebrow="Appearance"
+          title="Profile workspace"
+        >
+          Choose how your garage and selected profile share the available space.
+        </SettingsHeading>
+        <label className="settings-toggle-row">
+          <span>
+            <strong>Use the classic sidebar layout</strong>
+            <small>
+              Places the garage in a vertical list beside the profile editor.
+              Leave this off for the new image-led garage.
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            checked={classicProfileLayout}
+            disabled={busy}
+            onChange={(event) =>
+              onSetClassicProfileLayout(event.target.checked)
+            }
+          />
+        </label>
       </section>
 
       {isLmu && (

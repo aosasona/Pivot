@@ -456,6 +456,8 @@ pub struct Settings {
     pub companion_apps: Vec<CompanionApp>,
     #[serde(default = "default_ui_font_scale")]
     pub ui_font_scale: f32,
+    #[serde(default)]
+    pub classic_profile_layout: bool,
     #[serde(default = "default_log_retention_days")]
     pub log_retention_days: usize,
     #[serde(default)]
@@ -618,6 +620,7 @@ impl Default for Settings {
             lmuffb_path: PathBuf::new(),
             companion_apps: default_companion_apps(),
             ui_font_scale: default_ui_font_scale(),
+            classic_profile_layout: false,
             log_retention_days: default_log_retention_days(),
             lmu_launch_mode: LaunchMode::Desktop,
             input_mode: InputMode::Legacy,
@@ -5529,6 +5532,7 @@ mod tests {
             PathBuf::from("D:/LMU/UserData/player/Settings.JSON")
         );
         assert_eq!(store.settings.ui_font_scale, 1.0);
+        assert!(!store.settings.classic_profile_layout);
         assert_eq!(store.settings.log_retention_days, 5);
         assert_eq!(store.settings.input_mode, InputMode::Legacy);
         assert!(!store.settings.auto_start_virtual_profile);
