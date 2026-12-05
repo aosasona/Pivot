@@ -158,21 +158,22 @@ button {
   color: inherit;
 }
 .window-shell {
-  display: grid;
-  grid-template-rows: 46px minmax(0, 1fr);
+  position: relative;
   height: 100vh;
   background: #0d0d0d;
 }
 .titlebar {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  position: absolute;
+  z-index: 100;
+  top: 0;
+  right: 0;
+  left: 220px;
+  height: 46px;
+  display: flex;
   background: #0d0d0d;
 }
-.titlebar-sidebar-extension {
-  background: #101010;
-  border-right: 1px solid var(--line);
-}
 .titlebar-actions {
+  width: 100%;
   align-self: stretch;
   display: flex;
   align-items: center;
@@ -248,6 +249,7 @@ button {
 .app-shell {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
+  height: 100%;
   min-height: 0;
   overflow: hidden;
 }
@@ -508,6 +510,7 @@ main {
   overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-top: 46px;
   background: #0d0d0d;
 }
 .topbar {

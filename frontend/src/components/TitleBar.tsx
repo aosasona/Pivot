@@ -38,7 +38,6 @@ export function TitleBar({
           run(() => getCurrentWindow().startDragging());
       }}
     >
-      <div className="titlebar-sidebar-extension" data-tauri-drag-region />
       <div className="titlebar-actions">
         {remappingVisible && (
           <button
