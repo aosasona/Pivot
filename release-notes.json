@@ -1,11 +1,11 @@
 {
-  "version": "0.6.20",
-  "title": "Simpler button binding",
-  "summary": "Set up normal and hold-only controls through one clearer binding flow.",
+  "version": "0.6.21",
+  "title": "A cleaner Pivot workspace",
+  "summary": "A focused graphite redesign makes profiles, workspaces, and everyday controls clearer and faster to use.",
   "highlights": [
-    "Use one Bind button per action, defaulting to an immediate press with an optional Activate on hold switch.",
-    "Keep named controls concise while showing their physical device and raw button as secondary metadata.",
-    "Open Pivot at a roomier default size based on the refined profile and mapping workspace.",
-    "Close mapping conflicts with Escape and keep binding dialogs usable with long action names or smaller viewports."
+    "Use the refined neutral graphite interface with squared surfaces, clearer hierarchy, and a more seamless custom title bar.",
+    "Switch workspaces from a compact sidebar menu without repetitive descriptions or acronyms.",
+    "Create, rename, and remove generic workspaces for games and applications beyond the built-in simulators.",
+    "Keep remapping and profile activation controls visible and understandable throughout the workspace."
   ]
 }
