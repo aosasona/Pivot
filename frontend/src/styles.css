@@ -1,7 +1,9 @@
 :root {
-  font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font-family: var(--font-family);
   color: #eeeeee;
   background: #0d0d0d;
+  color-scheme: dark;
   font-synthesis: none;
   --panel: #181818;
   --surface: #151515;
@@ -65,6 +67,21 @@ textarea {
   font: inherit;
   font-weight: 500;
 }
+button {
+  appearance: none;
+  border: 1px solid transparent;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button:focus-visible {
+  border-color: #819c4a;
+  box-shadow: 0 0 0 2px rgba(198, 243, 107, 0.12);
+}
 small {
   font-weight: 500;
 }
@@ -73,8 +90,68 @@ select,
 textarea {
   font-size: calc(13px * var(--font-scale));
 }
+input:not([type="checkbox"]):not([type="range"]):not([type="file"]),
+textarea {
+  min-height: 38px;
+  padding: 8px 10px;
+  appearance: none;
+  border: 1px solid #303030;
+  outline: 0;
+  background: #101010;
+  color: #eeeeee;
+}
+textarea {
+  resize: vertical;
+}
+input:not([type="checkbox"]):not([type="range"]):not(
+    [type="file"]
+  ):hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: #4c4c4c;
+}
+input:not([type="checkbox"]):not([type="range"]):not(
+    [type="file"]
+  ):focus-visible,
+textarea:focus-visible {
+  border-color: #819c4a;
+  box-shadow: 0 0 0 2px rgba(198, 243, 107, 0.12);
+}
+input::placeholder,
+textarea::placeholder {
+  color: #686868;
+  opacity: 1;
+}
+input:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: rgba(255, 107, 107, 0.72);
+}
+input[type="file"] {
+  color: #a0a0a0;
+}
+input[type="file"]::file-selector-button {
+  min-height: 34px;
+  margin-right: 10px;
+  padding: 0 11px;
+  appearance: none;
+  border: 1px solid #303030;
+  background: #181818;
+  color: #d8d8d8;
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+  border-color: #4c4c4c;
+  background: #202020;
+}
 select {
   appearance: none;
+  min-height: 38px;
+  padding: 0 34px 0 10px;
   border: 1px solid #303030;
   outline: 0;
   background-color: #151515;
