@@ -345,7 +345,7 @@ button {
 .workspace-switcher-menu button {
   width: 100%;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 9px;
   padding: 9px 8px;
@@ -362,26 +362,9 @@ button {
   background: #202020;
   color: #eeeeee;
 }
-.workspace-switcher-menu button i {
-  min-width: 38px;
-  padding: 4px 5px;
-  background: #292929;
-  color: var(--lime);
-  font-size: calc(9px * var(--font-scale));
-  font-style: normal;
-  text-align: center;
-}
-.workspace-switcher-menu button strong,
-.workspace-switcher-menu button small {
-  display: block;
-}
 .workspace-switcher-menu button strong {
+  display: block;
   font-size: calc(12px * var(--font-scale));
-}
-.workspace-switcher-menu button small {
-  margin-top: 3px;
-  color: #727272;
-  font-size: calc(10px * var(--font-scale));
 }
 .workspace-switcher-menu button > svg {
   width: 15px;

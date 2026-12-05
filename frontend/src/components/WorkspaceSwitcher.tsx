@@ -2,12 +2,6 @@ import { Check, ChevronDown, Flag, Gauge } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Workspace } from "../models";
 
-function workspaceLabel(kind: Workspace["kind"]) {
-  if (kind === "le_mans_ultimate") return "LMU";
-  if (kind === "assetto_corsa") return "AC";
-  return "Custom";
-}
-
 export function WorkspaceSwitcher({
   workspaces,
   activeId,
@@ -86,16 +80,8 @@ export function WorkspaceSwitcher({
                 if (workspace.id !== active.id) onChange(workspace.id);
               }}
             >
-              <i>{workspaceLabel(workspace.kind)}</i>
               <span>
                 <strong>{workspace.name}</strong>
-                <small>
-                  {workspace.kind === "le_mans_ultimate"
-                    ? "LMU profiles, settings and car detection"
-                    : workspace.kind === "assetto_corsa"
-                      ? "Assetto Corsa virtual mappings"
-                      : "Process-triggered virtual mappings"}
-                </small>
               </span>
               {workspace.id === active.id && <Check />}
             </button>
