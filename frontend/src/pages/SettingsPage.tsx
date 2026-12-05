@@ -20,6 +20,7 @@ import {
   Trash2,
   Type,
   Upload,
+  Workflow,
   Wrench,
 } from "lucide-react";
 import {
@@ -1062,39 +1063,78 @@ export function SettingsPage(props: Props) {
       )}
 
       {activeSection === "compatibility" && isLmu && (
-        <details className="settings-card legacy-compatibility-card">
-          <summary>
-            <span className="settings-icon">
-              <Wrench />
-            </span>
-            <span>
-              <small>Advanced compatibility</small>
-              <strong>Legacy JSON profile switching</strong>
-              <em>
-                {inputMode === "legacy"
-                  ? "Currently active"
-                  : "Available when needed"}
-              </em>
-            </span>
-          </summary>
-          <div className="legacy-compatibility-content">
-            <p>
-              Legacy mode replaces LMU&apos;s saved{" "}
-              <code>direct input.json</code>
-              and requires the game to restart. Virtual Input is the current,
-              recommended workflow and switches mappings live.
-            </p>
-            <InputModeSwitch
-              mode={inputMode}
-              busy={busy}
-              onChange={onInputModeChange}
-            />
-            <small>
-              Saved Legacy profiles remain intact. Their file editor is still
-              available from a profile&apos;s actions menu.
-            </small>
-          </div>
-        </details>
+        <>
+          <section className="settings-card compatibility-overview-card">
+            <SettingsHeading
+              icon={<Wrench />}
+              eyebrow="LMU compatibility"
+              title="Input method"
+            >
+              Virtual Input is the normal workflow. Legacy file switching stays
+              available for older setups and recovery.
+            </SettingsHeading>
+            <div className="compatibility-mode-grid">
+              <article className={inputMode === "virtual" ? "active" : ""}>
+                <span className="compatibility-mode-icon">
+                  <Workflow />
+                </span>
+                <div>
+                  <strong>Virtual Input</strong>
+                  <small>
+                    Switch profiles live through one stable vJoy controller. LMU
+                    bindings stay unchanged.
+                  </small>
+                </div>
+                <em>{inputMode === "virtual" ? "Active" : "Recommended"}</em>
+              </article>
+              <article className={inputMode === "legacy" ? "active" : ""}>
+                <span className="compatibility-mode-icon">
+                  <FileJson />
+                </span>
+                <div>
+                  <strong>Legacy JSON</strong>
+                  <small>
+                    Replaces LMU&apos;s saved binding file. Changes take effect
+                    after restarting the game.
+                  </small>
+                </div>
+                <em>{inputMode === "legacy" ? "Active" : "Fallback"}</em>
+              </article>
+            </div>
+          </section>
+
+          <details className="settings-card legacy-compatibility-card">
+            <summary>
+              <span className="settings-icon">
+                <Wrench />
+              </span>
+              <span>
+                <small>Advanced compatibility</small>
+                <strong>Change the global input method</strong>
+                <em>
+                  {inputMode === "legacy" ? "Legacy JSON" : "Virtual Input"}
+                </em>
+              </span>
+            </summary>
+            <div className="legacy-compatibility-content">
+              <p>
+                Switching to Legacy stops live remapping and releases every
+                virtual output. Legacy activation writes LMU&apos;s{" "}
+                <code>direct input.json</code> only after creating a recovery
+                backup.
+              </p>
+              <InputModeSwitch
+                mode={inputMode}
+                busy={busy}
+                onChange={onInputModeChange}
+              />
+              <small>
+                Your Virtual Input mappings and saved Legacy profiles are kept
+                when switching methods.
+              </small>
+            </div>
+          </details>
+        </>
       )}
 
       {activeSection === "data" && (
