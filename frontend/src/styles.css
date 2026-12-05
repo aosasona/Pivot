@@ -73,6 +73,35 @@ select,
 textarea {
   font-size: calc(13px * var(--font-scale));
 }
+select {
+  appearance: none;
+  border: 1px solid #303030;
+  outline: 0;
+  background-color: #151515;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  color: #dedede;
+  color-scheme: dark;
+  cursor: pointer;
+}
+select:hover:not(:disabled) {
+  border-color: #4c4c4c;
+  background-color: #191919;
+}
+select:focus-visible {
+  border-color: #819c4a;
+  box-shadow: 0 0 0 2px rgba(198, 243, 107, 0.12);
+}
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+select option,
+select optgroup {
+  background: #181818;
+  color: #dedede;
+}
 input[type="checkbox"] {
   position: relative;
   width: 38px;

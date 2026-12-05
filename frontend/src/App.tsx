@@ -38,6 +38,7 @@ import {
 import { pageTitle } from "./lib/navigation";
 import { releaseNotesFor } from "./lib/releaseNotes";
 import { useAppUpdater } from "./hooks/useAppUpdater";
+import { useConfirmDialog } from "./hooks/useConfirmDialog";
 import { GameSettingsPage } from "./pages/GameSettingsPage";
 import { AutomaticSelectionPage } from "./pages/AutomaticSelectionPage";
 import { HelpPage } from "./pages/HelpPage";
@@ -144,6 +145,7 @@ export default function App() {
         JSON.stringify(profileDocumentBaseline),
   );
   const bundledRelease = releaseNotesFor(updater.state.currentVersion);
+  const interactionConfirmation = useConfirmDialog();
 
   useEffect(() => {
     const version = updater.state.availableVersion;
@@ -168,20 +170,32 @@ export default function App() {
 
   const dismissWhatsNew = () => setWhatsNewOpen(false);
 
-  const navigate = (requested: Page) => {
+  const navigate = async (requested: Page) => {
     const next = requested === "bindings" ? "profiles" : requested;
     if (
       requested === "bindings" &&
       profileDetailTab === "lmu-file" &&
       profileDocumentDirty &&
-      !window.confirm("Discard your unsaved profile changes?")
+      !(await interactionConfirmation.requestConfirmation({
+        title: "Discard unsaved profile changes?",
+        description:
+          "Your edits to this profile's LMU file have not been saved and will be lost.",
+        confirmLabel: "Discard changes",
+        danger: true,
+      }))
     )
       return;
     if (
       page === "game" &&
       next !== "game" &&
       gameSettingsDirty &&
-      !window.confirm("Discard your unsaved game-setting changes?")
+      !(await interactionConfirmation.requestConfirmation({
+        title: "Discard unsaved game settings?",
+        description:
+          "Your Settings.JSON edits have not been saved and will be lost.",
+        confirmLabel: "Discard changes",
+        danger: true,
+      }))
     )
       return;
     if (
@@ -189,30 +203,47 @@ export default function App() {
       profileDetailTab === "lmu-file" &&
       next !== "profiles" &&
       profileDocumentDirty &&
-      !window.confirm("Discard your unsaved profile changes?")
+      !(await interactionConfirmation.requestConfirmation({
+        title: "Discard unsaved profile changes?",
+        description:
+          "Your edits to this profile's LMU file have not been saved and will be lost.",
+        confirmLabel: "Discard changes",
+        danger: true,
+      }))
     )
       return;
     if (requested === "bindings") setProfileDetailTab("buttons");
     setPage(next);
   };
 
-  const selectProfile = (profileId: string) => {
+  const selectProfile = async (profileId: string) => {
     if (
       profileId !== selected?.id &&
       profileDetailTab === "lmu-file" &&
       profileDocumentDirty &&
-      !window.confirm("Discard your unsaved profile changes?")
+      !(await interactionConfirmation.requestConfirmation({
+        title: "Switch profiles and discard changes?",
+        description:
+          "Your edits to the current profile's LMU file have not been saved.",
+        confirmLabel: "Switch profile",
+        danger: true,
+      }))
     )
       return;
     setSelectedId(profileId);
   };
 
-  const changeProfileDetailTab = (tab: ProfileDetailTab) => {
+  const changeProfileDetailTab = async (tab: ProfileDetailTab) => {
     if (
       profileDetailTab === "lmu-file" &&
       tab !== "lmu-file" &&
       profileDocumentDirty &&
-      !window.confirm("Discard your unsaved profile changes?")
+      !(await interactionConfirmation.requestConfirmation({
+        title: "Leave the LMU file editor?",
+        description: "Your unsaved profile-file changes will be discarded.",
+        confirmLabel: "Discard changes",
+        danger: true,
+      }))
     )
       return;
     setProfileDetailTab(tab);
@@ -548,22 +579,32 @@ export default function App() {
       { profileId: profile.id },
     );
     if (readiness.mappingCount === 0 && readiness.encoderCount === 0) {
-      window.alert(readiness.warnings[0] ?? "This profile has no mappings.");
+      await interactionConfirmation.requestConfirmation({
+        title: "This profile is not ready",
+        description:
+          readiness.warnings[0] ?? "This profile has no virtual mappings.",
+        confirmLabel: "Got it",
+        hideCancel: true,
+      });
       return false;
     }
     if (!readiness.warnings.length) return true;
-    return window.confirm(
-      `${readiness.warnings.join("\n\n")}\n\nStart live remapping anyway?`,
-    );
+    return interactionConfirmation.requestConfirmation({
+      title: `Start ${profile.name} with missing devices?`,
+      description: `${readiness.warnings.join(" ")} You can continue, but controls from unavailable devices will not work.`,
+      confirmLabel: "Start anyway",
+    });
   };
 
   async function confirmLmuFileWrite(action: string) {
     const status = await invoke<LmuRuntimeStatus>("lmu_runtime_status");
     if (!status.running) return false;
     const process = status.processName ? ` (${status.processName})` : "";
-    return window.confirm(
-      `Le Mans Ultimate is currently running${process}. ${action} LMU may overwrite the change when it exits, and bindings are not hot-reloaded.\n\nClose LMU first for the safest result. Continue anyway?`,
-    )
+    return (await interactionConfirmation.requestConfirmation({
+      title: "Le Mans Ultimate is running",
+      description: `Le Mans Ultimate is currently running${process}. ${action} LMU may overwrite the change when it exits, and bindings are not hot-reloaded. Close LMU first for the safest result.`,
+      confirmLabel: "Continue anyway",
+    }))
       ? true
       : null;
   }
@@ -617,13 +658,17 @@ export default function App() {
       );
     });
   };
-  const changeWorkspace = (workspaceId: string) => {
+  const changeWorkspace = async (workspaceId: string) => {
     if (workspaceId === snapshot.activeWorkspaceId) return;
     if (
       (gameSettingsDirty || profileDocumentDirty) &&
-      !window.confirm(
-        "Switch workspaces and discard the unsaved LMU file changes?",
-      )
+      !(await interactionConfirmation.requestConfirmation({
+        title: "Switch workspaces and discard changes?",
+        description:
+          "The unsaved LMU profile or game-setting changes in this workspace will be lost.",
+        confirmLabel: "Switch workspace",
+        danger: true,
+      }))
     )
       return;
     const workspace = snapshot.workspaces.find(
@@ -1416,11 +1461,16 @@ export default function App() {
         />
       )}
       <ConfirmDialog
-        confirmation={exitConfirmation ?? updateConfirmation}
+        confirmation={
+          exitConfirmation ??
+          updateConfirmation ??
+          interactionConfirmation.confirmation
+        }
         busy={busy || updateBusy}
         onClose={() => {
           setExitRequested(false);
           setUpdateInstallRequested(false);
+          interactionConfirmation.closeConfirmation();
         }}
       />
     </div>

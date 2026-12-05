@@ -708,24 +708,10 @@ export function ProfileVirtualMappings({
     }
   };
 
-  const startRouting = async () => {
-    if (!mappings.length && !systemActionCount && !hasClutch) return;
+  const enableRouting = async () => {
     setRoutingBusy(true);
     setError(null);
     try {
-      const readiness = await invoke<VirtualProfileReadiness>(
-        "virtual_profile_readiness",
-        { profileId: profile.id },
-      );
-      if (
-        readiness.warnings.length &&
-        !window.confirm(
-          `${readiness.warnings.join("\n\n")}\n\nStart live remapping anyway?`,
-        )
-      ) {
-        onNotice("Live remapping was not started.");
-        return;
-      }
       const next = await invoke<VirtualRoutingStatus>("start_virtual_routing", {
         profileId: profile.id,
       });
@@ -735,6 +721,37 @@ export function ProfileVirtualMappings({
       setError(String(reason));
       onNotice(String(reason));
     } finally {
+      setRoutingBusy(false);
+    }
+  };
+
+  const startRouting = async () => {
+    if (!mappings.length && !systemActionCount && !hasClutch) return;
+    setRoutingBusy(true);
+    setError(null);
+    try {
+      const readiness = await invoke<VirtualProfileReadiness>(
+        "virtual_profile_readiness",
+        { profileId: profile.id },
+      );
+      if (readiness.warnings.length) {
+        setRoutingBusy(false);
+        setConfirmation({
+          title: `Start ${profile.name} with missing devices?`,
+          description: `${readiness.warnings.join(" ")} You can continue, but controls from unavailable devices will not work.`,
+          confirmLabel: "Start anyway",
+          onConfirm: () => {
+            setConfirmation(null);
+            void enableRouting();
+          },
+        });
+        return;
+      }
+      setRoutingBusy(false);
+      await enableRouting();
+    } catch (reason) {
+      setError(String(reason));
+      onNotice(String(reason));
       setRoutingBusy(false);
     }
   };

@@ -18,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import { displayClassTag } from "../lib/classTags";
 import type {
   Profile,
@@ -100,6 +102,7 @@ export function VirtualInputPage({
   } | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
   const [routingBusy, setRoutingBusy] = useState(false);
+  const confirmation = useConfirmDialog();
   const [activeSection, setActiveSection] =
     useState<VirtualPageSection>("status");
   const [selectedClass, setSelectedClass] = useState("");
@@ -560,9 +563,13 @@ export function VirtualInputPage({
 
   const removeManualAction = async (action: VirtualAction) => {
     if (
-      !window.confirm(
-        `Remove “${action.action}” from this workspace's virtual layout?`,
-      )
+      !(await confirmation.requestConfirmation({
+        title: `Remove ${action.action}?`,
+        description:
+          "This action will disappear from the workspace's virtual layout. Profiles still using it must be updated first.",
+        confirmLabel: "Remove action",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -1470,6 +1477,11 @@ export function VirtualInputPage({
           </div>
         </section>
       )}
+      <ConfirmDialog
+        confirmation={confirmation.confirmation}
+        busy={busy || manualBusy !== null}
+        onClose={confirmation.closeConfirmation}
+      />
     </section>
   );
 }

@@ -5,6 +5,8 @@ export type Confirmation = {
   description: string;
   confirmLabel: string;
   alternateLabel?: string;
+  cancelLabel?: string;
+  hideCancel?: boolean;
   danger?: boolean;
   onConfirm: () => void;
   onAlternate?: () => void;
@@ -47,9 +49,11 @@ export function ConfirmDialog({
         <h2 id="confirm-title">{confirmation.title}</h2>
         <p>{confirmation.description}</p>
         <div>
-          <button className="secondary" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
+          {!confirmation.hideCancel && (
+            <button className="secondary" disabled={busy} onClick={onClose}>
+              {confirmation.cancelLabel ?? "Cancel"}
+            </button>
+          )}
           {confirmation.alternateLabel && confirmation.onAlternate && (
             <button
               className="secondary"

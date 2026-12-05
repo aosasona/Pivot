@@ -6,6 +6,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useConfirmDialog } from "../hooks/useConfirmDialog";
 import type { JsonObject, JsonPrimitive, JsonValue } from "../models";
 
 type Entry = {
@@ -34,6 +36,7 @@ export function GameSettingsPage({
   onSave: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const confirmation = useConfirmDialog();
   const entries = useMemo(
     () => (document ? settingsEntries(document) : []),
     [document],
@@ -77,75 +80,88 @@ export function GameSettingsPage({
   }
 
   return (
-    <section className="game-settings-page">
-      <div className="game-settings-toolbar">
-        <div className="search-box">
-          <Search />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search names and descriptions"
-          />
-        </div>
-        <div>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => {
-              if (
-                !dirty ||
-                window.confirm("Discard your unsaved game-setting changes?")
-              )
-                onReload();
-            }}
-          >
-            <RefreshCw /> Reload
-          </button>
-          <button
-            className="primary"
-            disabled={busy || !dirty}
-            onClick={onSave}
-          >
-            <Save /> Save changes
-          </button>
-        </div>
-      </div>
-      <div className="game-settings-warning">
-        <AlertTriangle /> Close LMU before saving; the game may overwrite this
-        file while running.
-      </div>
-      <div className="settings-groups">
-        {[...groups.entries()].map(([group, groupEntries]) => (
-          <section className="settings-group panel" key={group}>
-            <header>
-              <SlidersHorizontal />
-              <div>
-                <span className="eyebrow">Settings group</span>
-                <h3>{group}</h3>
-              </div>
-              <em>{groupEntries.length} options</em>
-            </header>
-            <div>
-              {groupEntries.map((entry) => (
-                <SettingControl
-                  entry={entry}
-                  key={entry.path.join(".")}
-                  onChange={(value) =>
-                    onChange(setAtPath(document, entry.path, value))
-                  }
-                />
-              ))}
-            </div>
-          </section>
-        ))}
-        {!filtered.length && (
-          <div className="empty large">
+    <>
+      <section className="game-settings-page">
+        <div className="game-settings-toolbar">
+          <div className="search-box">
             <Search />
-            <strong>No settings match your search.</strong>
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search names and descriptions"
+            />
           </div>
-        )}
-      </div>
-    </section>
+          <div>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  !dirty ||
+                  (await confirmation.requestConfirmation({
+                    title: "Reload game settings?",
+                    description:
+                      "Your unsaved Settings.JSON changes will be discarded and the file will be read again from disk.",
+                    confirmLabel: "Discard and reload",
+                    danger: true,
+                  }))
+                )
+                  onReload();
+              }}
+            >
+              <RefreshCw /> Reload
+            </button>
+            <button
+              className="primary"
+              disabled={busy || !dirty}
+              onClick={onSave}
+            >
+              <Save /> Save changes
+            </button>
+          </div>
+        </div>
+        <div className="game-settings-warning">
+          <AlertTriangle /> Close LMU before saving; the game may overwrite this
+          file while running.
+        </div>
+        <div className="settings-groups">
+          {[...groups.entries()].map(([group, groupEntries]) => (
+            <section className="settings-group panel" key={group}>
+              <header>
+                <SlidersHorizontal />
+                <div>
+                  <span className="eyebrow">Settings group</span>
+                  <h3>{group}</h3>
+                </div>
+                <em>{groupEntries.length} options</em>
+              </header>
+              <div>
+                {groupEntries.map((entry) => (
+                  <SettingControl
+                    entry={entry}
+                    key={entry.path.join(".")}
+                    onChange={(value) =>
+                      onChange(setAtPath(document, entry.path, value))
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+          {!filtered.length && (
+            <div className="empty large">
+              <Search />
+              <strong>No settings match your search.</strong>
+            </div>
+          )}
+        </div>
+      </section>
+      <ConfirmDialog
+        confirmation={confirmation.confirmation}
+        busy={busy}
+        onClose={confirmation.closeConfirmation}
+      />
+    </>
   );
 }
 
