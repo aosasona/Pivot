@@ -186,7 +186,7 @@ export function ProfilesPage(props: Props) {
   };
   return (
     <section
-      className="profiles-page panel"
+      className={`profiles-page panel ${classicLayout ? "classic-layout" : "gallery-layout"}`}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
