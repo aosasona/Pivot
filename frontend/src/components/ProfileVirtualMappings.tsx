@@ -1339,31 +1339,33 @@ export function ProfileVirtualMappings({
                     )}
                   </div>
 
-                  <footer>
-                    <span>
-                      {visibleActions.length} of {actions.length} actions ·{" "}
-                      {mappings.length} physical mappings
-                    </span>
-                    {learning || testing ? (
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => void cancelLearning()}
-                      >
-                        <Square />
-                        {testing ? "Cancel test" : "Cancel control capture"}
-                      </button>
-                    ) : presentation === "card" ? (
-                      <button
-                        type="button"
-                        className="primary"
-                        disabled={savingMapping}
-                        onClick={() => void closeEditor()}
-                      >
-                        Done
-                      </button>
-                    ) : null}
-                  </footer>
+                  {presentation === "card" && (
+                    <footer>
+                      <span>
+                        {visibleActions.length} of {actions.length} actions ·{" "}
+                        {mappings.length} physical mappings
+                      </span>
+                      {learning || testing ? (
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => void cancelLearning()}
+                        >
+                          <Square />
+                          {testing ? "Cancel test" : "Cancel control capture"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="primary"
+                          disabled={savingMapping}
+                          onClick={() => void closeEditor()}
+                        >
+                          Done
+                        </button>
+                      )}
+                    </footer>
+                  )}
                 </div>
                 <LiveInputGrid
                   wheelId={profile.wheelId}

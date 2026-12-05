@@ -8925,7 +8925,7 @@ textarea,
    through Settings for users who prefer denser vertical scanning. */
 .profiles-workspace.gallery {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 96px minmax(0, 1fr);
+  grid-template-rows: 84px minmax(0, 1fr);
 }
 .profiles-workspace.gallery .profile-list-pane {
   display: flex;
@@ -8940,20 +8940,20 @@ textarea,
   position: sticky;
   left: 0;
   top: 0;
-  width: 118px;
-  min-width: 118px;
+  width: 108px;
+  min-width: 108px;
   height: 100%;
   align-items: flex-start;
   align-content: center;
   flex-direction: column;
   justify-content: center;
-  padding: 12px;
+  padding: 10px;
   border-right: 1px solid var(--line);
   border-bottom: 0;
   background: rgba(16, 16, 16, 0.97);
 }
 .profiles-workspace.gallery .profile-list-head strong {
-  max-width: 92px;
+  max-width: 88px;
   margin-top: 3px;
   font-size: calc(14px * var(--font-scale));
   line-height: 1.25;
@@ -8962,15 +8962,15 @@ textarea,
   margin-top: 4px;
 }
 .profiles-workspace.gallery .profile-list-item {
-  width: 250px;
-  min-width: 250px;
+  width: 228px;
+  min-width: 228px;
   min-height: 0;
-  flex: 0 0 250px;
-  grid-template-columns: 72px minmax(0, 1fr);
+  flex: 0 0 228px;
+  grid-template-columns: 60px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 9px;
+  padding: 7px 9px;
   border-right: 1px solid rgba(255, 255, 255, 0.055);
   border-bottom: 0;
 }
@@ -8996,8 +8996,8 @@ textarea,
   background: #191c16;
 }
 .profiles-workspace.gallery .profile-list-wheel {
-  width: 72px;
-  height: 62px;
+  width: 60px;
+  height: 52px;
   min-height: 0;
   background: #0c0c0c;
 }
@@ -9040,17 +9040,20 @@ textarea,
   min-height: 100%;
   flex: 1;
 }
+.profiles-workspace.gallery .profile-list-pane::-webkit-scrollbar {
+  height: 5px;
+}
 
 @media (max-height: 760px) {
   .profiles-workspace.gallery {
-    grid-template-rows: 88px minmax(0, 1fr);
+    grid-template-rows: 78px minmax(0, 1fr);
   }
   .profiles-workspace.gallery .profile-list-item {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 56px minmax(0, 1fr);
   }
   .profiles-workspace.gallery .profile-list-wheel {
-    width: 64px;
-    height: 54px;
+    width: 56px;
+    height: 48px;
   }
 }
 
@@ -9081,19 +9084,18 @@ textarea,
 .profiles-page.gallery-layout .profile-detail-top {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) auto;
+  grid-template-columns: minmax(250px, 1fr) auto;
   border-bottom: 1px solid var(--line);
   background: #151515;
 }
 .profiles-page.gallery-layout .profile-detail-head {
-  grid-template-columns: 52px minmax(0, 1fr) auto;
-  gap: 10px;
-  padding: 7px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px;
+  padding: 5px 11px;
   border-bottom: 0;
 }
 .profiles-page.gallery-layout .profile-detail-wheel {
-  width: 52px;
-  height: 42px;
+  display: none;
 }
 .profiles-page.gallery-layout .profile-detail-wheel svg {
   width: 23px;
@@ -9115,7 +9117,7 @@ textarea,
   border-bottom: 0;
 }
 .profiles-page.gallery-layout .profile-detail-tabs button {
-  min-height: 56px;
+  min-height: 48px;
   padding-right: 13px;
   padding-left: 13px;
 }
@@ -9127,18 +9129,31 @@ textarea,
 }
 .profiles-page.gallery-layout .profile-mapping-toolbar {
   flex-wrap: nowrap;
-  padding-top: 8px;
-  padding-bottom: 8px;
+  gap: 6px;
+  padding: 6px 10px;
 }
 .profiles-page.gallery-layout .profile-mapping-row {
-  min-height: 64px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-.profiles-page.gallery-layout .profile-mapping-list-pane > footer {
-  min-height: 44px;
+  min-height: 58px;
   padding-top: 6px;
   padding-bottom: 6px;
+}
+.profiles-page.gallery-layout .profile-mapping-content {
+  grid-template-columns: minmax(0, 1fr) clamp(184px, 23%, 218px);
+}
+.profiles-page.gallery-layout .profile-mapping-search {
+  height: 34px;
+}
+.profiles-page.gallery-layout .profile-mapping-filters button {
+  min-height: 32px;
+}
+.profiles-page.gallery-layout .profile-mapping-list-head {
+  min-height: 31px;
+}
+.profiles-page.gallery-layout .live-input-rail > header {
+  padding: 9px 10px;
+}
+.profiles-page.gallery-layout .live-input-devices {
+  padding: 8px;
 }
 
 @media (max-width: 1100px) {
@@ -9150,7 +9165,7 @@ textarea,
     flex-basis: 100%;
   }
   .profiles-page.gallery-layout .profile-detail-top {
-    grid-template-columns: minmax(270px, 1fr) auto;
+    grid-template-columns: minmax(220px, 1fr) auto;
   }
   .profiles-page.gallery-layout .profile-detail-tabs button {
     padding-right: 9px;
