@@ -507,7 +507,7 @@ export function SettingsPage(props: Props) {
       <header className="settings-page-header">
         <div>
           <span className="eyebrow">Pivot preferences</span>
-          <h1>Settings</h1>
+          <h1>Preferences</h1>
           <p>
             Keep the everyday controls close and the compatibility tools out of
             the way.
