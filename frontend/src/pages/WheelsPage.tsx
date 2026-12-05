@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Plus } from "lucide-react";
+import { Image as ImageIcon, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ActionMenu } from "../components/ActionMenu";
 import { ConfirmDialog, type Confirmation } from "../components/ConfirmDialog";
@@ -35,6 +35,7 @@ export function WheelsPage({
   const [name, setName] = useState("");
   const [newBrand, setNewBrand] = useState("");
   const [newName, setNewName] = useState("");
+  const [createOpen, setCreateOpen] = useState(!wheels.length);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const selected = wheels.find((wheel) => wheel.id === selectedId) ?? wheels[0];
 
@@ -46,100 +47,166 @@ export function WheelsPage({
   }, [selected?.id, selected?.brand, selected?.name]);
 
   return (
-    <section className="wheels-page">
-      <div className="wheel-library-grid">
-        <section className="panel wheel-collection">
-          <div className="section-head">
-            <div>
-              <span className="eyebrow">Reusable hardware</span>
-              <h3>Your wheels</h3>
-            </div>
-            <span>{wheels.length} saved</span>
-          </div>
-          <div className="wheel-card-grid">
-            {wheels.map((wheel) => (
-              <button
-                type="button"
-                className={
-                  wheel.id === selected?.id
-                    ? "wheel-card selected"
-                    : "wheel-card"
-                }
-                key={wheel.id}
-                onClick={() => setSelectedId(wheel.id)}
-              >
-                <WheelImage
-                  wheelId={wheel.id}
-                  hasImage={wheel.hasImage}
-                  alt={`${wheel.name} wheel`}
-                  className="wheel-card-image"
-                  revision={imageRevision}
-                />
-                <span>
-                  <strong>{wheel.name}</strong>
-                  <small>{wheel.brand ?? "Unbranded"}</small>
-                  <em>
-                    {wheel.profileCount} profile
-                    {wheel.profileCount === 1 ? "" : "s"}
-                  </em>
-                </span>
-              </button>
-            ))}
-            {!wheels.length && (
-              <div className="empty">Create your first reusable wheel.</div>
-            )}
-          </div>
-        </section>
+    <section className="wheels-page device-library-page">
+      <header className="device-library-header">
+        <div>
+          <span className="eyebrow">Hardware library</span>
+          <h1>Wheel library</h1>
+          <p>
+            Reuse a wheel&apos;s name, image, and control labels across every
+            profile that belongs to it.
+          </p>
+        </div>
+        <div>
+          <span>
+            <strong>{wheels.length}</strong>
+            <small>Saved wheels</small>
+          </span>
+          <button
+            type="button"
+            className={createOpen ? "secondary" : "primary"}
+            onClick={() => setCreateOpen((open) => !open)}
+          >
+            {createOpen ? <X /> : <Plus />}
+            {createOpen ? "Cancel" : "Add wheel"}
+          </button>
+        </div>
+      </header>
 
-        <aside className="panel wheel-inspector">
-          {selected ? (
-            <>
-              <div className="wheel-inspector-head">
-                <div>
-                  <span className="eyebrow">Wheel details</span>
-                  <h3>
-                    {[selected.brand, selected.name].filter(Boolean).join(" ")}
-                  </h3>
-                </div>
-                <ActionMenu
-                  items={[
-                    {
-                      label: "Remove image",
-                      hidden: !selected.hasImage,
+      {createOpen && (
+        <section className="device-create-panel">
+          <div>
+            <strong>Add a reusable wheel</strong>
+            <small>
+              Profiles can share this identity without sharing their mappings.
+            </small>
+          </div>
+          <input
+            placeholder="Brand (optional)"
+            aria-label="New wheel brand"
+            value={newBrand}
+            onChange={(event) => setNewBrand(event.target.value)}
+          />
+          <input
+            placeholder="Wheel name"
+            aria-label="New wheel name"
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+          />
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || !newName.trim()}
+            onClick={() => {
+              onCreate(newBrand, newName);
+              setNewBrand("");
+              setNewName("");
+              setCreateOpen(false);
+            }}
+          >
+            <Plus /> Create wheel
+          </button>
+        </section>
+      )}
+
+      <section className="device-library-browser">
+        <header>
+          <div>
+            <strong>Your wheel library</strong>
+            <small>Select a wheel to edit its shared details.</small>
+          </div>
+          <span>{wheels.length} saved</span>
+        </header>
+        <div className="wheel-card-grid">
+          {wheels.map((wheel) => (
+            <button
+              type="button"
+              className={
+                wheel.id === selected?.id ? "wheel-card selected" : "wheel-card"
+              }
+              key={wheel.id}
+              onClick={() => setSelectedId(wheel.id)}
+            >
+              <WheelImage
+                wheelId={wheel.id}
+                hasImage={wheel.hasImage}
+                alt={`${wheel.name} wheel`}
+                className="wheel-card-image"
+                revision={imageRevision}
+              />
+              <span>
+                <small>{wheel.brand ?? "Unbranded"}</small>
+                <strong>{wheel.name}</strong>
+                <em>
+                  {wheel.profileCount} profile
+                  {wheel.profileCount === 1 ? "" : "s"}
+                </em>
+              </span>
+            </button>
+          ))}
+          {!wheels.length && (
+            <div className="device-library-empty">
+              <ImageIcon />
+              <strong>No saved wheels yet</strong>
+              <small>
+                Add the first wheel you want to reuse across profiles.
+              </small>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {selected && (
+        <section className="device-detail-panel">
+          <header>
+            <div>
+              <span className="eyebrow">Selected wheel</span>
+              <h2>
+                {[selected.brand, selected.name].filter(Boolean).join(" ")}
+              </h2>
+            </div>
+            <ActionMenu
+              items={[
+                {
+                  label: "Remove image",
+                  hidden: !selected.hasImage,
+                  danger: true,
+                  onSelect: () =>
+                    setConfirmation({
+                      title: "Remove this wheel image?",
+                      description:
+                        "The image will disappear from every linked profile.",
+                      confirmLabel: "Remove image",
                       danger: true,
-                      onSelect: () =>
-                        setConfirmation({
-                          title: "Remove this wheel image?",
-                          description:
-                            "The image will disappear from every linked profile.",
-                          confirmLabel: "Remove image",
-                          danger: true,
-                          onConfirm: () => {
-                            onRemoveImage(selected);
-                            setConfirmation(null);
-                          },
-                        }),
-                    },
-                    {
-                      label: "Delete wheel",
-                      hidden: selected.profileCount > 0,
+                      onConfirm: () => {
+                        onRemoveImage(selected);
+                        setConfirmation(null);
+                      },
+                    }),
+                },
+                {
+                  label: "Delete wheel",
+                  hidden: selected.profileCount > 0,
+                  danger: true,
+                  onSelect: () =>
+                    setConfirmation({
+                      title: `Delete ${selected.name}?`,
+                      description:
+                        "This unused wheel and its managed image will be permanently removed.",
+                      confirmLabel: "Delete wheel",
                       danger: true,
-                      onSelect: () =>
-                        setConfirmation({
-                          title: `Delete ${selected.name}?`,
-                          description:
-                            "This unused wheel and its managed image will be permanently removed.",
-                          confirmLabel: "Delete wheel",
-                          danger: true,
-                          onConfirm: () => {
-                            onDelete(selected);
-                            setConfirmation(null);
-                          },
-                        }),
-                    },
-                  ]}
-                />
-              </div>
+                      onConfirm: () => {
+                        onDelete(selected);
+                        setConfirmation(null);
+                      },
+                    }),
+                },
+              ]}
+            />
+          </header>
+
+          <div className="device-detail-content">
+            <div className="device-image-editor">
               <WheelImage
                 wheelId={selected.id}
                 hasImage={selected.hasImage}
@@ -148,7 +215,7 @@ export function WheelsPage({
                 revision={imageRevision}
               />
               <label className="secondary image-picker wheel-image-button">
-                <ImageIcon />{" "}
+                <ImageIcon />
                 {selected.hasImage ? "Replace image" : "Add image"}
                 <input
                   type="file"
@@ -163,11 +230,15 @@ export function WheelsPage({
                   }}
                 />
               </label>
+            </div>
+
+            <div className="device-identity-editor">
               <div className="wheel-fields">
                 <label className="identity-field">
                   <span>Brand</span>
                   <input
                     value={brand}
+                    placeholder="Optional"
                     onChange={(event) => setBrand(event.target.value)}
                   />
                 </label>
@@ -190,10 +261,10 @@ export function WheelsPage({
                 }
                 onClick={() => onUpdate(selected, brand, name)}
               >
-                Save wheel
+                Save changes
               </button>
               <div className="linked-profiles">
-                <span>Linked profiles</span>
+                <span>Used by {selected.profileCount} profiles</span>
                 {profiles
                   .filter((profile) => profile.wheelId === selected.id)
                   .map((profile) => (
@@ -203,40 +274,10 @@ export function WheelsPage({
                   <small>Not assigned to any profiles</small>
                 )}
               </div>
-            </>
-          ) : (
-            <div className="empty">Select or create a wheel to manage it.</div>
-          )}
-        </aside>
-      </div>
-      <section className="panel new-wheel-panel">
-        <div>
-          <span className="eyebrow">Expand your garage</span>
-          <h3>Create a wheel</h3>
-        </div>
-        <input
-          placeholder="Brand (optional)"
-          value={newBrand}
-          onChange={(event) => setNewBrand(event.target.value)}
-        />
-        <input
-          placeholder="Wheel name"
-          value={newName}
-          onChange={(event) => setNewName(event.target.value)}
-        />
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || !newName.trim()}
-          onClick={() => {
-            onCreate(newBrand, newName);
-            setNewBrand("");
-            setNewName("");
-          }}
-        >
-          <Plus /> Create wheel
-        </button>
-      </section>
+            </div>
+          </div>
+        </section>
+      )}
       <ConfirmDialog
         confirmation={confirmation}
         busy={busy}
