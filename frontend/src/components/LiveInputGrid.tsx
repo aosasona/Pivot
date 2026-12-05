@@ -298,7 +298,7 @@ export function LiveInputGrid({
               className="primary compact"
               disabled={!wheelId || saving || !draftLabel.trim()}
             >
-              <Save /> Save name
+              <Save /> Save
             </button>
           </div>
           {!wheelId && (
