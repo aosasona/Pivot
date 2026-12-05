@@ -1116,6 +1116,14 @@ export function ProfileVirtualMappings({
                   )}
 
                   <div className="profile-mapping-dialog-list">
+                    <div
+                      className="profile-mapping-list-head"
+                      aria-hidden="true"
+                    >
+                      <span>Action</span>
+                      <span>Physical control</span>
+                      <span />
+                    </div>
                     {visibleActions.map((action) => {
                       const assigned = mappings.filter(
                         (mapping) =>
@@ -1137,9 +1145,11 @@ export function ProfileVirtualMappings({
                           }
                           key={action.action}
                         >
-                          <span>
+                          <span className="profile-mapping-action">
                             <strong>{action.action}</strong>
-                            <small>vJoy B{action.virtualButton}</small>
+                            <small>
+                              Virtual output B{action.virtualButton}
+                            </small>
                           </span>
                           <div className="profile-mapping-sources">
                             {assigned.map((mapping) => (
@@ -1295,7 +1305,11 @@ export function ProfileVirtualMappings({
                           <div className="profile-mapping-assign-actions">
                             <button
                               type="button"
-                              className="secondary compact"
+                              className={
+                                assigned.length || heldBy.length
+                                  ? "secondary compact"
+                                  : "primary compact"
+                              }
                               disabled={
                                 busy ||
                                 routingBusy ||
@@ -1382,7 +1396,7 @@ export function ProfileVirtualMappings({
                 <Radio />
                 <span>
                   <small>New binding</small>
-                  <h3 id="button-bind-title">Bind {bindAction}</h3>
+                  <h3 id="button-bind-title">Bind a control</h3>
                 </span>
               </span>
               <button
@@ -1395,9 +1409,13 @@ export function ProfileVirtualMappings({
                 <X />
               </button>
             </header>
+            <div className="button-bind-target">
+              <small>Action</small>
+              <strong>{bindAction}</strong>
+            </div>
             <p id="button-bind-description">
-              Press activates immediately by default. You can also require the
-              control to be held to avoid accidental activation.
+              Press activates immediately by default. Turn on hold activation
+              when this action should ignore quick taps.
             </p>
             <label className="button-bind-hold-toggle">
               <span>
