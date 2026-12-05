@@ -65,8 +65,8 @@ export function WorkspaceSwitcher({
         <span className="workspace-switcher-icon">
           {active.kind === "assetto_corsa" ? <Gauge /> : <Flag />}
         </span>
-        <span>
-          <small>Workspace</small>
+        <span className="workspace-switcher-copy">
+          <small>Current workspace</small>
           <strong>{active.name}</strong>
         </span>
         <ChevronDown />

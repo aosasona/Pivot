@@ -255,7 +255,7 @@ button {
 }
 .sidebar {
   min-height: 0;
-  padding: 14px 12px 14px;
+  padding: 8px 12px 12px;
   background: #101010;
   border-right: 1px solid var(--line);
   display: flex;
@@ -264,30 +264,31 @@ button {
 }
 .workspace-switcher {
   position: relative;
-  margin: 0 0 18px;
+  margin: 0 0 17px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
 .workspace-switcher-trigger {
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 8px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  background: #181818;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
   color: #e4e4e4;
   text-align: left;
 }
 .workspace-switcher-trigger:hover,
 .workspace-switcher-trigger.open {
-  border-color: rgba(198, 243, 107, 0.28);
   background: #181818;
 }
 .workspace-switcher-trigger:disabled {
   opacity: 0.55;
 }
-.workspace-switcher-trigger > span:nth-child(2) {
+.workspace-switcher-copy {
   min-width: 0;
 }
 .workspace-switcher-trigger small,
@@ -295,32 +296,32 @@ button {
   display: block;
 }
 .workspace-switcher-trigger small {
-  color: #6b6b6b;
+  color: #707070;
   font-size: calc(9px * var(--font-scale));
   text-transform: uppercase;
   letter-spacing: 0.8px;
 }
 .workspace-switcher-trigger strong {
-  margin-top: 2px;
+  margin-top: 1px;
   overflow: hidden;
   font-size: calc(12px * var(--font-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .workspace-switcher-trigger > svg {
-  width: 14px;
-  color: #787878;
+  width: 13px;
+  color: #6f6f6f;
 }
 .workspace-switcher-icon {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   background: rgba(198, 243, 107, 0.09);
   color: var(--lime);
 }
 .workspace-switcher-icon svg {
-  width: 15px;
+  width: 14px;
 }
 .workspace-switcher-menu {
   position: absolute;
@@ -328,7 +329,7 @@ button {
   top: calc(100% + 6px);
   left: 0;
   width: 100%;
-  padding: 6px;
+  padding: 7px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: #111;
   box-shadow: 0 18px 45px rgba(0, 0, 0, 0.58);
@@ -389,11 +390,11 @@ button {
 nav {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 .nav-section {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 .nav-label,
 .eyebrow {
@@ -405,7 +406,7 @@ nav {
   letter-spacing: 1.5px;
 }
 .nav-label {
-  padding: 0 10px 7px;
+  padding: 0 9px 6px;
 }
 .nav-item {
   border: 0;
@@ -413,10 +414,10 @@ nav {
   color: #8d8d8d;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 100%;
-  min-height: 39px;
-  padding: 8px 10px;
+  min-height: 40px;
+  padding: 8px 9px;
   border-radius: 9px;
   cursor: pointer;
   text-align: left;
@@ -433,17 +434,21 @@ nav {
 }
 .nav-item em {
   margin-left: auto;
+  min-width: 20px;
+  min-height: 18px;
+  display: inline-grid;
+  place-items: center;
   font-style: normal;
-  font-size: calc(12px * var(--font-scale));
-  padding: 2px 6px;
+  font-size: calc(10px * var(--font-scale));
+  padding: 1px 5px;
   background: #242424;
   border-radius: 10px;
 }
 .sidebar-foot {
   margin-top: auto;
   display: grid;
-  gap: 3px;
-  padding-top: 14px;
+  gap: 2px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 .sidebar-update {
@@ -477,17 +482,7 @@ nav {
   display: inline-block;
 }
 .app-exit {
-  width: 100%;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border: 0;
-  background: transparent;
   color: #6d6d6d;
-  font-size: calc(11px * var(--font-scale));
-  text-align: left;
 }
 .app-exit:hover {
   background: rgba(255, 255, 255, 0.045);

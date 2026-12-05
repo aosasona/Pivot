@@ -127,8 +127,8 @@ export function Sidebar({
           <Settings size={18} strokeWidth={1.8} />
           <span>Settings</span>
         </button>
-        <button className="app-exit" onClick={onExit}>
-          <Power size={16} />
+        <button className="nav-item app-exit" onClick={onExit}>
+          <Power size={18} strokeWidth={1.8} />
           <span>Exit Pivot</span>
         </button>
       </div>
