@@ -1,9 +1,8 @@
 import {
-  Activity,
   CarFront,
   ChevronRight,
-  CircleGauge,
-  Gamepad2,
+  Radio,
+  RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Upload,
@@ -88,218 +87,269 @@ export function OverviewPage({
     : routing.active
       ? routing.profileId
       : selected?.id;
+  const wheelName = hero
+    ? [hero.wheelBrand, hero.wheelName].filter(Boolean).join(" ") ||
+      "Wheel not assigned"
+    : "No profile selected";
+  const routingLabel = legacyMode
+    ? activeDirty
+      ? "File changed"
+      : active
+        ? "Prepared"
+        : "Not prepared"
+    : routing.active
+      ? "Remapping live"
+      : "Remapping off";
+  const autoLabel = !autoProfileSelection.enabled
+    ? "Manual"
+    : autoProfileSelection.paused
+      ? "Manual hold"
+      : "Automatic";
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   return (
     <>
-      <div className="dashboard-grid">
-        <section className="hero-card">
-          <div className="hero-copy">
-            <span className="chip">
-              <span className="pulse" /> Current setup
-            </span>
-            <h2>{hero?.name ?? "Choose your race setup"}</h2>
-            <p>
-              {hero
-                ? `${hero.bindingCount} controls across ${Math.max(hero.devices.length, 1)} connected device${hero.devices.length === 1 ? "" : "s"}.`
-                : "Select a profile to prepare LMU for your next session."}
-            </p>
-            <div className="hero-actions">
+      <div className="overview-command-center">
+        <section className="overview-live-card">
+          <div className="overview-live-main">
+            <div className="overview-live-copy">
+              <span className="overview-live-kicker">
+                <i className={heroIsLive ? "active" : ""} />
+                {legacyMode ? "Prepared LMU setup" : "Current live setup"}
+              </span>
+              <h2>{hero?.name ?? "Choose your race setup"}</h2>
+              <p>{wheelName}</p>
               {hero && (
-                <button
-                  className="primary"
-                  disabled={
-                    busy || (legacyMode && hero.id === active?.id) || heroIsLive
-                  }
-                  onClick={() => onActivate(hero)}
-                >
-                  <Zap size={17} fill="currentColor" />
-                  {legacyMode
-                    ? hero.id === active?.id
-                      ? "Prepared"
-                      : "Use this profile"
-                    : heroIsLive
-                      ? "Live remapping active"
-                      : "Use this profile live"}
-                </button>
+                <div className="overview-profile-facts">
+                  <span>{hero.bindingCount} file bindings</span>
+                  <span>{hero.devices.length} devices</span>
+                  <span>{profiles.length} saved profiles</span>
+                </div>
               )}
-              {legacyMode && active?.differsFromLive && activeDirty && (
+              <div className="overview-live-actions">
+                {hero && (
+                  <button
+                    className="primary"
+                    disabled={
+                      busy ||
+                      (legacyMode && hero.id === active?.id) ||
+                      heroIsLive
+                    }
+                    onClick={() => onActivate(hero)}
+                  >
+                    <Zap size={17} fill="currentColor" />
+                    {legacyMode
+                      ? hero.id === active?.id
+                        ? "Prepared"
+                        : "Prepare profile"
+                      : heroIsLive
+                        ? "Live now"
+                        : "Use profile live"}
+                  </button>
+                )}
+                {legacyMode && active?.differsFromLive && activeDirty && (
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      setConfirmation({
+                        title: `Update ${active.name} from LMU?`,
+                        description:
+                          "This replaces the saved profile with LMU's current bindings. Pivot will create a recovery backup first.",
+                        confirmLabel: "Update from LMU",
+                        onConfirm: () => {
+                          onUpdate(active);
+                          setConfirmation(null);
+                        },
+                      })
+                    }
+                  >
+                    Update saved profile
+                  </button>
+                )}
+                {legacyMode && activeDirty && (
+                  <button className="secondary" onClick={onDismissDirty}>
+                    Dismiss warning
+                  </button>
+                )}
                 <button
                   className="secondary"
-                  onClick={() =>
-                    setConfirmation({
-                      title: `Update ${active.name} from LMU?`,
-                      description:
-                        "This replaces the saved profile with LMU's current bindings. Pivot will create a recovery backup first.",
-                      confirmLabel: "Update from LMU",
-                      onConfirm: () => {
-                        onUpdate(active);
-                        setConfirmation(null);
-                      },
-                    })
-                  }
+                  onClick={() => onNavigate("profiles")}
                 >
-                  Update saved profile
+                  Open garage <ChevronRight size={17} />
                 </button>
-              )}
-              <button
-                className="secondary"
-                onClick={() => onNavigate("profiles")}
-              >
-                View profiles <ChevronRight size={17} />
-              </button>
+              </div>
+            </div>
+            <div className="overview-wheel-stage">
+              <div className="halo" />
+              <img
+                src={wheelImageUrl ?? "/wheel-hero.png"}
+                alt={
+                  wheelImageUrl
+                    ? `Wheel assigned to ${hero?.name ?? "this profile"}`
+                    : "A generic GT racing wheel and wheelbase"
+                }
+              />
             </div>
           </div>
-          <div className="wheel-stage">
-            <div className="halo" />
-            <img
-              src={wheelImageUrl ?? "/wheel-hero.png"}
-              alt={
-                wheelImageUrl
-                  ? `Wheel assigned to ${hero?.name ?? "this profile"}`
-                  : "A generic GT racing wheel and wheelbase"
-              }
-            />
-          </div>
-        </section>
-        <section className="metric-card">
-          <div className="metric-icon teal">
-            <Gamepad2 />
-          </div>
-          <div>
-            <span>Saved profiles</span>
-            <strong>{profiles.length.toString().padStart(2, "0")}</strong>
-            <small>Ready for LMU</small>
-          </div>
-        </section>
-        <section className="metric-card">
-          <div className="metric-icon amber">
-            <CircleGauge />
-          </div>
-          <div>
-            <span>Active bindings</span>
-            <strong>{hero?.bindingCount ?? 0}</strong>
-            <small>{hero?.devices.length ?? 0} input devices</small>
-          </div>
-        </section>
-        <section className="metric-card">
-          <div className="metric-icon violet">
-            <Activity />
-          </div>
-          <div>
-            <span>Profile health</span>
-            <strong
-              className={legacyMode && activeDirty ? "word warning" : "word"}
-            >
-              {legacyMode
-                ? activeDirty
-                  ? "Changed"
-                  : "Synced"
-                : routing.active
-                  ? "Live"
-                  : "Inactive"}
-            </strong>
-            <small>
-              {!legacyMode
-                ? "Legacy file comparison is inactive"
-                : activeDirty
-                  ? "LMU differs from the saved profile"
-                  : "No pending changes"}
-            </small>
-            {legacyMode && activeDirty && (
-              <button className="text-button" onClick={onDismissDirty}>
-                Dismiss
-              </button>
-            )}
-          </div>
-        </section>
-        <section
-          className={`panel car-context-card context-${carContext.status}`}
-        >
-          <div className="car-context-heading">
-            <div>
-              <span className="eyebrow">Read-only game context</span>
-              <h3>LMU car detection</h3>
-            </div>
+          <div className="overview-status-rail">
+            <span className={!legacyMode && routing.active ? "active" : ""}>
+              <i />
+              <small>Routing</small>
+              <strong>{routingLabel}</strong>
+            </span>
             <span
-              className={`car-context-state ${carContext.connected ? "connected" : ""}`}
+              className={
+                autoProfileSelection.enabled && !autoProfileSelection.paused
+                  ? "active"
+                  : ""
+              }
             >
-              <i /> {contextStateLabel(carContext)}
+              <i />
+              <small>Selection</small>
+              <strong>{autoLabel}</strong>
             </span>
-          </div>
-          <div className="car-context-details">
-            <CarFront />
-            <span>
-              <small>Player car</small>
-              <strong>{carContext.vehicleName ?? "Not detected"}</strong>
-              <em>{carContext.vehicleId ?? "Waiting for a player vehicle"}</em>
-            </span>
-            <span>
-              <small>Class</small>
-              <strong>
-                {carContext.classLabel ?? carContext.classRaw ?? "Unknown"}
-              </strong>
-              <em>
-                {carContext.classLabel && carContext.classRaw
-                  ? `LMU reports ${carContext.classRaw}`
-                  : "No matching profile tag"}
-              </em>
-            </span>
-            <span>
-              <small>Session</small>
+            <span className={carContext.connected ? "active" : ""}>
+              <i />
+              <small>LMU</small>
               <strong>{displaySession(carContext.sessionState)}</strong>
-              <em>
-                {carContext.source === "shared_memory"
-                  ? "LMU shared memory"
-                  : "Source unavailable"}
-              </em>
             </span>
-            <span>
-              <small>Freshness</small>
-              <strong>{contextStateLabel(carContext)}</strong>
-              <em title={carContext.observedAt ?? undefined}>
-                {displayObservedAt(carContext.observedAt)}
-              </em>
+            <span className={routing.identity ? "active" : ""}>
+              <i />
+              <small>Virtual device</small>
+              <strong>{routing.identity ?? "Not connected"}</strong>
             </span>
           </div>
-          <div className="car-context-footer">
-            <div>
-              <strong>Automatic class switching</strong>
-              <span>
-                {autoProfileSelection.enabled
-                  ? autoProfileSelection.message
-                  : carContext.message}
+        </section>
+
+        <div className="overview-middle-grid">
+          <section
+            className={`overview-context-card context-${carContext.status}`}
+          >
+            <div className="car-context-heading">
+              <div>
+                <span className="eyebrow">LMU context</span>
+                <h3>{carContext.vehicleName ?? "Waiting for LMU"}</h3>
+              </div>
+              <span
+                className={`car-context-state ${carContext.connected ? "connected" : ""}`}
+              >
+                <i /> {contextStateLabel(carContext)}
               </span>
             </div>
-            <div className="car-context-actions">
-              {autoProfileSelection.enabled && autoProfileSelection.paused && (
-                <button
-                  type="button"
-                  className="secondary compact"
-                  disabled={busy || inputMode !== "virtual"}
-                  onClick={onResumeAutoProfileSelection}
-                >
-                  Resume Auto
-                </button>
-              )}
-              <label className="inline-switch">
-                <span>Auto-select</span>
-                <input
-                  type="checkbox"
-                  checked={autoProfileSelection.enabled}
-                  disabled={busy}
-                  onChange={(event) =>
-                    onSetAutoProfileSelection(event.target.checked)
-                  }
-                />
-              </label>
+            <div className="car-context-details">
+              <CarFront />
+              <span>
+                <small>Vehicle</small>
+                <strong>{carContext.vehicleId ?? "Not detected"}</strong>
+                <em>
+                  {carContext.vehicleId
+                    ? "Player vehicle identifier"
+                    : "Waiting for a player vehicle"}
+                </em>
+              </span>
+              <span>
+                <small>Class</small>
+                <strong>
+                  {carContext.classLabel ?? carContext.classRaw ?? "Unknown"}
+                </strong>
+                <em>
+                  {carContext.classLabel && carContext.classRaw
+                    ? `LMU reports ${carContext.classRaw}`
+                    : "No matching profile tag"}
+                </em>
+              </span>
+              <span>
+                <small>Session</small>
+                <strong>{displaySession(carContext.sessionState)}</strong>
+                <em>
+                  {carContext.source === "shared_memory"
+                    ? "LMU shared memory"
+                    : "Source unavailable"}
+                </em>
+              </span>
+              <span>
+                <small>Freshness</small>
+                <strong>{contextStateLabel(carContext)}</strong>
+                <em title={carContext.observedAt ?? undefined}>
+                  {displayObservedAt(carContext.observedAt)}
+                </em>
+              </span>
             </div>
-          </div>
-        </section>
-        <section className="panel recent">
+            <div className="car-context-footer">
+              <div>
+                <strong>Automatic profile selection</strong>
+                <span>
+                  {autoProfileSelection.enabled
+                    ? autoProfileSelection.message
+                    : carContext.message}
+                </span>
+              </div>
+              <div className="car-context-actions">
+                {autoProfileSelection.enabled &&
+                  autoProfileSelection.paused && (
+                    <button
+                      type="button"
+                      className="secondary compact"
+                      disabled={busy || inputMode !== "virtual"}
+                      onClick={onResumeAutoProfileSelection}
+                    >
+                      <RefreshCw /> Resume auto
+                    </button>
+                  )}
+                <label className="inline-switch">
+                  <span>Auto-select</span>
+                  <input
+                    type="checkbox"
+                    checked={autoProfileSelection.enabled}
+                    disabled={busy}
+                    onChange={(event) =>
+                      onSetAutoProfileSelection(event.target.checked)
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section className="overview-session-card">
+            <div className="section-head">
+              <div>
+                <span className="eyebrow">At a glance</span>
+                <h3>Session controls</h3>
+              </div>
+              <Radio className={routing.active ? "active" : ""} />
+            </div>
+            <button onClick={() => onNavigate("bindings")}>
+              <SlidersHorizontal />
+              <span>
+                <strong>Edit profile controls</strong>
+                <small>Buttons, clutch and system actions</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <button onClick={() => onNavigate("game")}>
+              <Wrench />
+              <span>
+                <strong>Tune LMU settings</strong>
+                <small>FFB, display and game options</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <button onClick={() => onNavigate("profiles")}>
+              <Upload />
+              <span>
+                <strong>Import a preset</strong>
+                <small>Add an LMU profile to the garage</small>
+              </span>
+              <ChevronRight />
+            </button>
+          </section>
+        </div>
+
+        <section className="overview-garage">
           <div className="section-head">
             <div>
               <span className="eyebrow">Your garage</span>
-              <h3>Race profiles</h3>
+              <h3>Quick profile switch</h3>
             </div>
             <button
               className="text-button"
@@ -308,14 +358,14 @@ export function OverviewPage({
               Manage all <ChevronRight size={16} />
             </button>
           </div>
-          <div className="profile-strip">
-            {profiles.slice(0, 4).map((profile, index) => (
+          <div className="overview-profile-strip">
+            {profiles.slice(0, 4).map((profile) => (
               <button
                 key={profile.id}
                 className={
                   profile.id === highlightedProfileId
-                    ? "mini-profile active"
-                    : "mini-profile"
+                    ? "overview-mini-profile active"
+                    : "overview-mini-profile"
                 }
                 onClick={() => onActivate(profile)}
               >
@@ -343,38 +393,6 @@ export function OverviewPage({
               </div>
             )}
           </div>
-        </section>
-        <section className="panel quick-actions">
-          <div className="section-head">
-            <div>
-              <span className="eyebrow">Get moving</span>
-              <h3>Quick actions</h3>
-            </div>
-          </div>
-          <button onClick={() => onNavigate("profiles")}>
-            <Upload />
-            <div>
-              <strong>Import preset</strong>
-              <small>Drop in an LMU JSON file</small>
-            </div>
-            <ChevronRight />
-          </button>
-          <button onClick={() => onNavigate("bindings")}>
-            <SlidersHorizontal />
-            <div>
-              <strong>Edit bindings</strong>
-              <small>Map controls outside LMU</small>
-            </div>
-            <ChevronRight />
-          </button>
-          <button onClick={() => onNavigate("game")}>
-            <Wrench />
-            <div>
-              <strong>Tune game settings</strong>
-              <small>FFB, display and more</small>
-            </div>
-            <ChevronRight />
-          </button>
         </section>
       </div>
       <ConfirmDialog
