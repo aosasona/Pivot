@@ -79,7 +79,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [profileDetailTab, setProfileDetailTab] =
-    useState<ProfileDetailTab>("overview");
+    useState<ProfileDetailTab>("buttons");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(() => {

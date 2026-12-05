@@ -256,61 +256,84 @@ export function ProfilesPage(props: Props) {
       )}
       <div className="profiles-workspace">
         <div className="profile-list-pane">
+          <header className="profile-list-head">
+            <div>
+              <span className="eyebrow">Garage</span>
+              <strong>
+                {visibleProfiles.length === profiles.length
+                  ? `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`
+                  : `${visibleProfiles.length} of ${profiles.length} profiles`}
+              </strong>
+            </div>
+            {(query || wheelFilter || classFilter) && <span>Filtered</span>}
+          </header>
           {loading &&
             Array.from({ length: 6 }, (_, index) => (
               <div className="profile-list-item skeleton" key={index} />
             ))}
-          {visibleProfiles.map((profile) => (
-            <button
-              className={
-                selectedId === profile.id
-                  ? "profile-list-item selected"
-                  : "profile-list-item"
-              }
-              key={profile.id}
-              onClick={() => setSelectedId(profile.id)}
-            >
-              <WheelImage
-                wheelId={profile.wheelId}
-                hasImage={profile.hasWheelImage}
-                alt={`${profile.wheelName ?? profile.name} wheel`}
-                className="profile-list-wheel"
-                revision={wheelImageRevision}
-              />
-              <span className="profile-list-copy">
-                <span className="profile-list-title">
-                  <strong>{profile.name}</strong>
-                  {legacyMode && profile.id === activeId && (
-                    <em className={activeDirty ? "dirty" : ""}>
-                      {activeDirty ? "Changed" : "Prepared"}
+          {visibleProfiles.map((profile) => {
+            const profileIsLive =
+              !legacyMode && routing.active && routing.profileId === profile.id;
+            const profileIsPrepared =
+              legacyMode && profile.id === activeId && !activeDirty;
+            const profileIsChanged =
+              legacyMode && profile.id === activeId && activeDirty;
+            return (
+              <button
+                className={`profile-list-item${
+                  selectedId === profile.id ? " selected" : ""
+                }${profileIsLive || profileIsPrepared ? " active" : ""}`}
+                key={profile.id}
+                onClick={() => setSelectedId(profile.id)}
+              >
+                <WheelImage
+                  wheelId={profile.wheelId}
+                  hasImage={profile.hasWheelImage}
+                  alt={`${profile.wheelName ?? profile.name} wheel`}
+                  className="profile-list-wheel"
+                  revision={wheelImageRevision}
+                />
+                <span className="profile-list-copy">
+                  <span className="profile-list-title">
+                    <strong>{profile.name}</strong>
+                  </span>
+                  <span className="profile-list-wheel-name">
+                    {wheelLabel(profile) ?? "No wheel assigned"}
+                  </span>
+                  <span className="profile-tags compact-tags">
+                    {profile.classTags.map((tag) => (
+                      <span
+                        className={`class-tag class-${classSlug(tag)}`}
+                        key={`class-${tag}`}
+                      >
+                        {isLmu ? displayClassTag(tag) : tag}
+                      </span>
+                    ))}
+                    {!profile.classTags.length && (
+                      <span className="generic-tag">Generic</span>
+                    )}
+                    {profile.customTags.map((tag) => (
+                      <span className="custom-tag" key={`custom-${tag}`}>
+                        {tag}
+                      </span>
+                    ))}
+                  </span>
+                </span>
+                <span className="profile-list-trailing">
+                  {(profileIsLive || profileIsPrepared || profileIsChanged) && (
+                    <em className={profileIsChanged ? "dirty" : ""}>
+                      {profileIsChanged
+                        ? "Changed"
+                        : profileIsLive
+                          ? "Live"
+                          : "Prepared"}
                     </em>
                   )}
+                  {profile.hotkeySlot && <kbd>⌃ ⎇ {profile.hotkeySlot}</kbd>}
                 </span>
-                <span className="profile-tags compact-tags">
-                  {wheelLabel(profile) && (
-                    <span className="wheel-tag">{wheelLabel(profile)}</span>
-                  )}
-                  {profile.classTags.map((tag) => (
-                    <span
-                      className={`class-tag class-${classSlug(tag)}`}
-                      key={`class-${tag}`}
-                    >
-                      {isLmu ? displayClassTag(tag) : tag}
-                    </span>
-                  ))}
-                  {!profile.classTags.length && (
-                    <span className="generic-tag">Generic</span>
-                  )}
-                  {profile.customTags.map((tag) => (
-                    <span className="custom-tag" key={`custom-${tag}`}>
-                      {tag}
-                    </span>
-                  ))}
-                </span>
-              </span>
-              {profile.hotkeySlot && <kbd>Ctrl Alt {profile.hotkeySlot}</kbd>}
-            </button>
-          ))}
+              </button>
+            );
+          })}
           {!loading && !visibleProfiles.length && (
             <div className="empty large">
               <Gamepad2 />
@@ -339,9 +362,31 @@ export function ProfilesPage(props: Props) {
                 className="profile-detail-wheel"
                 revision={wheelImageRevision}
               />
-              <div>
+              <div className="profile-detail-identity">
+                <span className="eyebrow">
+                  {selectedIsLive
+                    ? "Live profile"
+                    : selectedIsPrepared
+                      ? "Prepared profile"
+                      : "Selected profile"}
+                </span>
                 <h3>{selected.name}</h3>
-                <small>{wheelLabel(selected) ?? "No wheel assigned"}</small>
+                <div className="profile-detail-meta">
+                  <small>{wheelLabel(selected) ?? "No wheel assigned"}</small>
+                  <span className="profile-tags compact-tags">
+                    {selected.classTags.map((tag) => (
+                      <span
+                        className={`class-tag class-${classSlug(tag)}`}
+                        key={`detail-class-${tag}`}
+                      >
+                        {isLmu ? displayClassTag(tag) : tag}
+                      </span>
+                    ))}
+                    {!selected.classTags.length && (
+                      <span className="generic-tag">Generic</span>
+                    )}
+                  </span>
+                </div>
               </div>
               <div className="profile-detail-head-controls">
                 {selectedIsReady ? (
@@ -460,15 +505,21 @@ export function ProfilesPage(props: Props) {
                 <div className="profile-detail-metrics">
                   {isLmu && (
                     <span>
-                      <strong>{selected.bindingCount}</strong> file bindings
+                      <small>File bindings</small>
+                      <strong>{selected.bindingCount}</strong>
                     </span>
                   )}
                   <span>
-                    <strong>{selected.devices.length}</strong> devices
+                    <small>Devices</small>
+                    <strong>{selected.devices.length}</strong>
                   </span>
                   <span>
-                    <strong>{selected.hotkeySlot ?? "—"}</strong>{" "}
-                    {selected.hotkeySlot ? "shortcut slot" : "no shortcut"}
+                    <small>Shortcut</small>
+                    <strong>
+                      {selected.hotkeySlot
+                        ? `Ctrl Alt ${selected.hotkeySlot}`
+                        : "Not assigned"}
+                    </strong>
                   </span>
                 </div>
                 {legacyMode && selected.id === activeId && activeDirty && (
@@ -631,10 +682,13 @@ function CategoryEditor({
   return (
     <section className="category-editor">
       <div>
-        <span className="eyebrow">Profile identity</span>
-        <h4>
-          {isLmu ? "Wheel and intended car classes" : "Wheel and profile tags"}
-        </h4>
+        <span className="eyebrow">Identity</span>
+        <h4>Profile details</h4>
+        <p>
+          {isLmu
+            ? "Name this setup, choose its wheel, and mark the classes it suits."
+            : "Name this setup, choose its controller, and add tags for quick filtering."}
+        </p>
       </div>
       <div className="category-fields">
         <label className="identity-field wheel-library-field">
