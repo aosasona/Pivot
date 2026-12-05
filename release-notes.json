@@ -1,11 +1,11 @@
 {
-  "version": "0.6.23",
-  "title": "Cleaner controls, fewer layers",
-  "summary": "Settings, device management, and Virtual Input now use clearer, denser layouts that keep everyday controls visible without burying them in nested cards.",
+  "version": "0.6.24",
+  "title": "Clearer live input controls",
+  "summary": "The live input monitor is easier to scan and name, confirmations now stay inside Pivot, and every form control has a consistent dark fallback style.",
   "highlights": [
-    "Navigate Settings with compact horizontal sections, a clearer compatibility area, and less duplicated interface chrome.",
-    "Manage wheels and controller identities in a redesigned device library with more useful space for images and details.",
-    "Configure Virtual Input from a focused status and setup workspace with routing health, vJoy capacity, and guided setup easier to scan.",
-    "Enjoy consistent dark surfaces, spacing, typography, and action hierarchy across the redesigned pages."
+    "Identify pressed controls in a redesigned live input rail with a clearer device filter, button grid, and selected-control editor.",
+    "Name a control with a concise Save action while retaining its device and raw button identity.",
+    "Review profile activation, deletion, replacement, and exit warnings in Pivot-styled dialogs instead of browser prompts.",
+    "Keep new and existing inputs, dropdowns, file pickers, and buttons visually consistent through shared dark control styling."
   ]
 }
