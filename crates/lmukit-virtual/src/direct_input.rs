@@ -88,6 +88,9 @@ pub struct DirectInputButtonReader {
 
 pub struct DirectInputButtonMonitor {
     readers: BTreeMap<String, DirectInputButtonReader>,
+    // Keep one DirectInput factory for this monitor instead of repeatedly
+    // creating native driver objects throughout a racing session.
+    direct_input: IDirectInput8W,
     previous: BTreeMap<String, Vec<bool>>,
     previous_axes: BTreeMap<String, Vec<i32>>,
     pending_events: Vec<DirectInputEvent>,
@@ -98,15 +101,18 @@ pub struct DirectInputButtonMonitor {
 
 impl DirectInputButtonReader {
     pub fn open(index: usize) -> Result<Self> {
-        let selected = list_devices()?
+        let direct_input = create_direct_input()?;
+        let selected = list_devices_with(&direct_input)?
             .into_iter()
             .find(|device| device.index == index)
             .with_context(|| format!("DirectInput controller index {index} is not available"))?;
-        Self::open_discovered(selected)
+        Self::open_discovered(&direct_input, selected)
     }
 
-    fn open_discovered(mut selected: DirectInputDeviceSummary) -> Result<Self> {
-        let direct_input = create_direct_input()?;
+    fn open_discovered(
+        direct_input: &IDirectInput8W,
+        mut selected: DirectInputDeviceSummary,
+    ) -> Result<Self> {
         let mut device = None;
         // SAFETY: The instance GUID was copied from a DirectInput enumeration
         // and the output pointer is a valid Option managed by the windows crate.
@@ -300,16 +306,24 @@ enum BufferedControlEvent {
 
 impl DirectInputButtonMonitor {
     pub fn new() -> Result<Self> {
-        let initial_devices = list_devices()?;
+        let direct_input = create_direct_input()?;
+        let initial_devices = list_devices_with(&direct_input)?;
         let (updates_tx, updates_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel();
         let discovery_worker = thread::spawn(move || {
+            let Ok(direct_input) = create_direct_input() else {
+                return;
+            };
             loop {
                 match stop_rx.recv_timeout(Duration::from_secs(1)) {
                     Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                 }
-                if let Ok(devices) = list_devices()
+                // Enumeration already reports stable instance/product IDs and
+                // names. Do not CreateDevice/GetCapabilities on every scan:
+                // vendor DirectInput providers can allocate native FFB state
+                // even though Pivot only consumes controls.
+                if let Ok(devices) = list_device_identities(&direct_input)
                     && updates_tx.send(devices).is_err()
                 {
                     break;
@@ -318,6 +332,7 @@ impl DirectInputButtonMonitor {
         });
         let mut monitor = Self {
             readers: BTreeMap::new(),
+            direct_input,
             previous: BTreeMap::new(),
             previous_axes: BTreeMap::new(),
             pending_events: Vec::new(),
@@ -446,10 +461,7 @@ impl DirectInputButtonMonitor {
         // must not tear down a healthy reader during a race. Actual read loss
         // below is authoritative for removal and releases held outputs.
         let mut first_error = None;
-        for device in devices
-            .into_iter()
-            .filter(|device| device.button_count > 0 || device.axis_count > 0)
-        {
+        for device in devices {
             if self.readers.contains_key(&device.device_id) {
                 continue;
             }
@@ -457,7 +469,8 @@ impl DirectInputButtonMonitor {
             // A controller that is disappearing can remain in DirectInput's
             // enumeration briefly while refusing acquisition. Do not let that
             // one device prevent every later controller from reconnecting.
-            let reader = match DirectInputButtonReader::open_discovered(device) {
+            let reader = match DirectInputButtonReader::open_discovered(&self.direct_input, device)
+            {
                 Ok(reader) => reader,
                 Err(error) => {
                     first_error.get_or_insert(error);
@@ -528,6 +541,10 @@ impl Drop for DirectInputButtonReader {
 
 pub fn list_devices() -> Result<Vec<DirectInputDeviceSummary>> {
     let direct_input = create_direct_input()?;
+    list_devices_with(&direct_input)
+}
+
+fn list_devices_with(direct_input: &IDirectInput8W) -> Result<Vec<DirectInputDeviceSummary>> {
     Ok(enumerate_devices(&direct_input)?
         .into_iter()
         .enumerate()
@@ -535,6 +552,22 @@ pub fn list_devices() -> Result<Vec<DirectInputDeviceSummary>> {
         // or GetCapabilities. Keep every other controller discoverable so one
         // bad USB endpoint cannot strand unrelated wheel inputs.
         .filter_map(|(index, item)| summarize_device(&direct_input, index, item).ok())
+        .collect())
+}
+
+fn list_device_identities(direct_input: &IDirectInput8W) -> Result<Vec<DirectInputDeviceSummary>> {
+    Ok(enumerate_devices(direct_input)?
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| DirectInputDeviceSummary {
+            index,
+            device_id: product_id(&item.product_guid),
+            name: item.name,
+            product_name: item.product_name,
+            button_count: 0,
+            axis_count: 0,
+            instance_guid: item.instance_guid,
+        })
         .collect())
 }
 
