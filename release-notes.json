@@ -1,5 +1,5 @@
 {
-  "version": "0.6.25",
+  "version": "0.6.26",
   "title": "Critical input-routing stability",
   "summary": "Pivot now keeps its DirectInput driver lifetime stable throughout a session and recovers controllers independently after a temporary device loss.",
   "highlights": [

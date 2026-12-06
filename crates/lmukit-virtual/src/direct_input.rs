@@ -545,13 +545,13 @@ pub fn list_devices() -> Result<Vec<DirectInputDeviceSummary>> {
 }
 
 fn list_devices_with(direct_input: &IDirectInput8W) -> Result<Vec<DirectInputDeviceSummary>> {
-    Ok(enumerate_devices(&direct_input)?
+    Ok(enumerate_devices(direct_input)?
         .into_iter()
         .enumerate()
         // A stale controller can remain enumerable while refusing CreateDevice
         // or GetCapabilities. Keep every other controller discoverable so one
         // bad USB endpoint cannot strand unrelated wheel inputs.
-        .filter_map(|(index, item)| summarize_device(&direct_input, index, item).ok())
+        .filter_map(|(index, item)| summarize_device(direct_input, index, item).ok())
         .collect())
 }
 
