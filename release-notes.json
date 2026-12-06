@@ -1,11 +1,11 @@
 {
-  "version": "0.6.24",
-  "title": "Clearer live input controls",
-  "summary": "The live input monitor is easier to scan and name, confirmations now stay inside Pivot, and every form control has a consistent dark fallback style.",
+  "version": "0.6.25",
+  "title": "Critical input-routing stability",
+  "summary": "Pivot now keeps its DirectInput driver lifetime stable throughout a session and recovers controllers independently after a temporary device loss.",
   "highlights": [
-    "Identify pressed controls in a redesigned live input rail with a clearer device filter, button grid, and selected-control editor.",
-    "Name a control with a concise Save action while retaining its device and raw button identity.",
-    "Review profile activation, deletion, replacement, and exit warnings in Pivot-styled dialogs instead of browser prompts.",
-    "Keep new and existing inputs, dropdowns, file pickers, and buttons visually consistent through shared dark control styling."
+    "Stop recreating DirectInput and vendor driver objects every second while routing is active.",
+    "Reopen controllers by their exact DirectInput instance instead of a list position that can change after USB reordering.",
+    "Allow healthy controllers to reconnect even when another stale controller still refuses acquisition.",
+    "Treat periodic discovery as advisory so one incomplete scan cannot tear down an otherwise healthy input reader."
   ]
 }
