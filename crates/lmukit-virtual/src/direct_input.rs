@@ -1,13 +1,7 @@
 //! DirectInput digital and analog consumer used by the desktop router.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    ffi::c_void,
-    mem::size_of,
-    ptr,
-    sync::mpsc,
-    thread,
-    time::Duration,
+    collections::BTreeMap, ffi::c_void, mem::size_of, ptr, sync::mpsc, thread, time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
@@ -43,6 +37,7 @@ pub struct DirectInputDeviceSummary {
     pub product_name: String,
     pub button_count: u32,
     pub axis_count: u32,
+    instance_guid: GUID,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -103,14 +98,18 @@ pub struct DirectInputButtonMonitor {
 
 impl DirectInputButtonReader {
     pub fn open(index: usize) -> Result<Self> {
-        let direct_input = create_direct_input()?;
-        let devices = enumerate_devices(&direct_input)?;
-        let selected = devices
-            .get(index)
+        let selected = list_devices()?
+            .into_iter()
+            .find(|device| device.index == index)
             .with_context(|| format!("DirectInput controller index {index} is not available"))?;
+        Self::open_discovered(selected)
+    }
+
+    fn open_discovered(mut selected: DirectInputDeviceSummary) -> Result<Self> {
+        let direct_input = create_direct_input()?;
         let mut device = None;
-        // SAFETY: The GUID came from this DirectInput instance and the output
-        // pointer is a valid Option managed by the windows crate.
+        // SAFETY: The instance GUID was copied from a DirectInput enumeration
+        // and the output pointer is a valid Option managed by the windows crate.
         unsafe {
             direct_input
                 .CreateDevice(&selected.instance_guid, &mut device, None)
@@ -181,13 +180,10 @@ impl DirectInputButtonReader {
             _axis_guids: axis_guids,
             _data_format: data_format,
             axis_count: axis_objects.len() as u32,
-            summary: DirectInputDeviceSummary {
-                index,
-                device_id: product_id(&selected.product_guid),
-                name: selected.name.clone(),
-                product_name: selected.product_name.clone(),
-                button_count: capabilities.dwButtons,
-                axis_count: axis_objects.len() as u32,
+            summary: {
+                selected.button_count = capabilities.dwButtons;
+                selected.axis_count = axis_objects.len() as u32;
+                selected
             },
         })
     }
@@ -446,21 +442,10 @@ impl DirectInputButtonMonitor {
     }
 
     fn apply_discovered_devices(&mut self, devices: Vec<DirectInputDeviceSummary>) -> Result<()> {
-        let present = devices
-            .iter()
-            .map(|device| device.device_id.clone())
-            .collect::<BTreeSet<_>>();
-        let disconnected = self
-            .readers
-            .keys()
-            .filter(|device_id| !present.contains(*device_id))
-            .cloned()
-            .collect::<Vec<_>>();
-        for device_id in disconnected {
-            let mut released = Vec::new();
-            self.release_and_remove(&device_id, &mut released);
-            self.pending_events.extend(released);
-        }
+        // Enumeration is advisory for additions. A single incomplete scan
+        // must not tear down a healthy reader during a race. Actual read loss
+        // below is authoritative for removal and releases held outputs.
+        let mut first_error = None;
         for device in devices
             .into_iter()
             .filter(|device| device.button_count > 0 || device.axis_count > 0)
@@ -468,11 +453,32 @@ impl DirectInputButtonMonitor {
             if self.readers.contains_key(&device.device_id) {
                 continue;
             }
-            let reader = DirectInputButtonReader::open(device.index)?;
-            let (buttons, axes) = reader.state()?;
-            self.previous.insert(device.device_id.clone(), buttons);
-            self.previous_axes.insert(device.device_id.clone(), axes);
-            self.readers.insert(device.device_id, reader);
+            let device_id = device.device_id.clone();
+            // A controller that is disappearing can remain in DirectInput's
+            // enumeration briefly while refusing acquisition. Do not let that
+            // one device prevent every later controller from reconnecting.
+            let reader = match DirectInputButtonReader::open_discovered(device) {
+                Ok(reader) => reader,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
+            let (buttons, axes) = match reader.state() {
+                Ok(state) => state,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
+            self.previous.insert(device_id.clone(), buttons);
+            self.previous_axes.insert(device_id.clone(), axes);
+            self.readers.insert(device_id, reader);
+        }
+        if self.readers.is_empty()
+            && let Some(error) = first_error
+        {
+            return Err(error);
         }
         Ok(())
     }
@@ -522,30 +528,40 @@ impl Drop for DirectInputButtonReader {
 
 pub fn list_devices() -> Result<Vec<DirectInputDeviceSummary>> {
     let direct_input = create_direct_input()?;
-    enumerate_devices(&direct_input)?
+    Ok(enumerate_devices(&direct_input)?
         .into_iter()
         .enumerate()
-        .map(|(index, item)| {
-            let mut device = None;
-            // SAFETY: The GUID came from this DirectInput enumeration.
-            unsafe { direct_input.CreateDevice(&item.instance_guid, &mut device, None)? };
-            let device = device.context("DirectInput did not return a controller interface")?;
-            let mut capabilities = DIDEVCAPS {
-                dwSize: size_of::<DIDEVCAPS>() as u32,
-                ..Default::default()
-            };
-            // SAFETY: capabilities has the required size and remains live.
-            unsafe { device.GetCapabilities(&mut capabilities)? };
-            Ok(DirectInputDeviceSummary {
-                index,
-                device_id: product_id(&item.product_guid),
-                name: item.name,
-                product_name: item.product_name,
-                button_count: capabilities.dwButtons,
-                axis_count: capabilities.dwAxes,
-            })
-        })
-        .collect()
+        // A stale controller can remain enumerable while refusing CreateDevice
+        // or GetCapabilities. Keep every other controller discoverable so one
+        // bad USB endpoint cannot strand unrelated wheel inputs.
+        .filter_map(|(index, item)| summarize_device(&direct_input, index, item).ok())
+        .collect())
+}
+
+fn summarize_device(
+    direct_input: &IDirectInput8W,
+    index: usize,
+    item: EnumeratedDevice,
+) -> Result<DirectInputDeviceSummary> {
+    let mut device = None;
+    // SAFETY: The GUID came from this DirectInput enumeration.
+    unsafe { direct_input.CreateDevice(&item.instance_guid, &mut device, None)? };
+    let device = device.context("DirectInput did not return a controller interface")?;
+    let mut capabilities = DIDEVCAPS {
+        dwSize: size_of::<DIDEVCAPS>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: capabilities has the required size and remains live.
+    unsafe { device.GetCapabilities(&mut capabilities)? };
+    Ok(DirectInputDeviceSummary {
+        index,
+        device_id: product_id(&item.product_guid),
+        name: item.name,
+        product_name: item.product_name,
+        button_count: capabilities.dwButtons,
+        axis_count: capabilities.dwAxes,
+        instance_guid: item.instance_guid,
+    })
 }
 
 fn product_id(guid: &GUID) -> String {
