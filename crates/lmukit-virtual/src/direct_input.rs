@@ -1,7 +1,17 @@
 //! DirectInput digital and analog consumer used by the desktop router.
 
 use std::{
-    collections::BTreeMap, ffi::c_void, mem::size_of, ptr, sync::mpsc, thread, time::Duration,
+    collections::BTreeMap,
+    ffi::c_void,
+    mem::size_of,
+    ptr,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -66,6 +76,55 @@ pub enum DirectInputEvent {
     },
 }
 
+/// Aggregate health counters for one DirectInput monitor.
+///
+/// These intentionally exclude the input event stream. They are safe to log
+/// periodically without exposing the user's control activity.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DirectInputHealthSnapshot {
+    pub discovery_scans: u64,
+    pub discovery_failures: u64,
+    pub device_open_attempts: u64,
+    pub device_open_failures: u64,
+    pub reader_failures: u64,
+    pub reacquisitions: u64,
+    pub disconnects: u64,
+    pub poll_cycles: u64,
+    pub slow_poll_cycles: u64,
+    pub maximum_poll_micros: u64,
+}
+
+#[derive(Default)]
+struct DirectInputHealthCounters {
+    discovery_scans: AtomicU64,
+    discovery_failures: AtomicU64,
+    device_open_attempts: AtomicU64,
+    device_open_failures: AtomicU64,
+    reader_failures: AtomicU64,
+    reacquisitions: AtomicU64,
+    disconnects: AtomicU64,
+    poll_cycles: AtomicU64,
+    slow_poll_cycles: AtomicU64,
+    maximum_poll_micros: AtomicU64,
+}
+
+impl DirectInputHealthCounters {
+    fn snapshot(&self) -> DirectInputHealthSnapshot {
+        DirectInputHealthSnapshot {
+            discovery_scans: self.discovery_scans.load(Ordering::Relaxed),
+            discovery_failures: self.discovery_failures.load(Ordering::Relaxed),
+            device_open_attempts: self.device_open_attempts.load(Ordering::Relaxed),
+            device_open_failures: self.device_open_failures.load(Ordering::Relaxed),
+            reader_failures: self.reader_failures.load(Ordering::Relaxed),
+            reacquisitions: self.reacquisitions.load(Ordering::Relaxed),
+            disconnects: self.disconnects.load(Ordering::Relaxed),
+            poll_cycles: self.poll_cycles.load(Ordering::Relaxed),
+            slow_poll_cycles: self.slow_poll_cycles.load(Ordering::Relaxed),
+            maximum_poll_micros: self.maximum_poll_micros.load(Ordering::Relaxed),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct EnumeratedDevice {
     instance_guid: GUID,
@@ -83,6 +142,7 @@ pub struct DirectInputButtonReader {
     _axis_guids: Box<[GUID]>,
     _data_format: DIDATAFORMAT,
     axis_count: u32,
+    health: Arc<DirectInputHealthCounters>,
     pub summary: DirectInputDeviceSummary,
 }
 
@@ -97,21 +157,24 @@ pub struct DirectInputButtonMonitor {
     discovery_updates: mpsc::Receiver<Vec<DirectInputDeviceSummary>>,
     discovery_stop: mpsc::Sender<()>,
     discovery_worker: Option<thread::JoinHandle<()>>,
+    health: Arc<DirectInputHealthCounters>,
 }
 
 impl DirectInputButtonReader {
     pub fn open(index: usize) -> Result<Self> {
         let direct_input = create_direct_input()?;
+        let health = Arc::new(DirectInputHealthCounters::default());
         let selected = list_devices_with(&direct_input)?
             .into_iter()
             .find(|device| device.index == index)
             .with_context(|| format!("DirectInput controller index {index} is not available"))?;
-        Self::open_discovered(&direct_input, selected)
+        Self::open_discovered(&direct_input, selected, health)
     }
 
     fn open_discovered(
         direct_input: &IDirectInput8W,
         mut selected: DirectInputDeviceSummary,
+        health: Arc<DirectInputHealthCounters>,
     ) -> Result<Self> {
         let mut device = None;
         // SAFETY: The instance GUID was copied from a DirectInput enumeration
@@ -186,6 +249,7 @@ impl DirectInputButtonReader {
             _axis_guids: axis_guids,
             _data_format: data_format,
             axis_count: axis_objects.len() as u32,
+            health,
             summary: {
                 selected.button_count = capabilities.dwButtons;
                 selected.axis_count = axis_objects.len() as u32;
@@ -225,6 +289,7 @@ impl DirectInputButtonReader {
                 .GetDeviceState(state_size as u32, state.as_mut_ptr().cast())
                 .is_err()
             {
+                self.health.reacquisitions.fetch_add(1, Ordering::Relaxed);
                 self.device
                     .Acquire()
                     .context("reacquiring the DirectInput device")?;
@@ -268,6 +333,7 @@ impl DirectInputButtonReader {
                 // Reacquire once and let the final state snapshot reconcile
                 // any transition that was not retained by DirectInput.
                 unsafe {
+                    self.health.reacquisitions.fetch_add(1, Ordering::Relaxed);
                     self.device
                         .Acquire()
                         .context("reacquiring the DirectInput device")?;
@@ -308,10 +374,15 @@ impl DirectInputButtonMonitor {
     pub fn new() -> Result<Self> {
         let direct_input = create_direct_input()?;
         let initial_devices = list_devices_with(&direct_input)?;
+        let health = Arc::new(DirectInputHealthCounters::default());
         let (updates_tx, updates_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel();
+        let discovery_health = Arc::clone(&health);
         let discovery_worker = thread::spawn(move || {
             let Ok(direct_input) = create_direct_input() else {
+                discovery_health
+                    .discovery_failures
+                    .fetch_add(1, Ordering::Relaxed);
                 return;
             };
             loop {
@@ -323,10 +394,20 @@ impl DirectInputButtonMonitor {
                 // names. Do not CreateDevice/GetCapabilities on every scan:
                 // vendor DirectInput providers can allocate native FFB state
                 // even though Pivot only consumes controls.
-                if let Ok(devices) = list_device_identities(&direct_input)
-                    && updates_tx.send(devices).is_err()
-                {
-                    break;
+                discovery_health
+                    .discovery_scans
+                    .fetch_add(1, Ordering::Relaxed);
+                match list_device_identities(&direct_input) {
+                    Ok(devices) => {
+                        if updates_tx.send(devices).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => {
+                        discovery_health
+                            .discovery_failures
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             }
         });
@@ -339,6 +420,7 @@ impl DirectInputButtonMonitor {
             discovery_updates: updates_rx,
             discovery_stop: stop_tx,
             discovery_worker: Some(discovery_worker),
+            health,
         };
         monitor.apply_discovered_devices(initial_devices)?;
         Ok(monitor)
@@ -356,6 +438,8 @@ impl DirectInputButtonMonitor {
     }
 
     pub fn poll_controls(&mut self) -> Result<Vec<DirectInputEvent>> {
+        let started = Instant::now();
+        self.health.poll_cycles.fetch_add(1, Ordering::Relaxed);
         if let Some(devices) = self.discovery_updates.try_iter().last() {
             // Discovery runs away from this latency-sensitive polling path.
             // A newly attached device that cannot yet be opened is retried on
@@ -368,6 +452,7 @@ impl DirectInputButtonMonitor {
             let buffered = match reader.buffered_events() {
                 Ok(buffered) => buffered,
                 Err(_) => {
+                    self.health.reader_failures.fetch_add(1, Ordering::Relaxed);
                     failed.push(device_id.clone());
                     continue;
                 }
@@ -413,6 +498,7 @@ impl DirectInputButtonMonitor {
             let (buttons, axes) = match reader.state() {
                 Ok(state) => state,
                 Err(_) => {
+                    self.health.reader_failures.fetch_add(1, Ordering::Relaxed);
                     failed.push(device_id.clone());
                     continue;
                 }
@@ -446,7 +532,18 @@ impl DirectInputButtonMonitor {
         for device_id in failed {
             self.release_and_remove(&device_id, &mut events);
         }
+        let elapsed_micros = started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+        self.health
+            .maximum_poll_micros
+            .fetch_max(elapsed_micros, Ordering::Relaxed);
+        if elapsed_micros >= 10_000 {
+            self.health.slow_poll_cycles.fetch_add(1, Ordering::Relaxed);
+        }
         Ok(events)
+    }
+
+    pub fn health_snapshot(&self) -> DirectInputHealthSnapshot {
+        self.health.snapshot()
     }
 
     pub fn device_summaries(&self) -> Vec<DirectInputDeviceSummary> {
@@ -466,13 +563,22 @@ impl DirectInputButtonMonitor {
                 continue;
             }
             let device_id = device.device_id.clone();
+            self.health
+                .device_open_attempts
+                .fetch_add(1, Ordering::Relaxed);
             // A controller that is disappearing can remain in DirectInput's
             // enumeration briefly while refusing acquisition. Do not let that
             // one device prevent every later controller from reconnecting.
-            let reader = match DirectInputButtonReader::open_discovered(&self.direct_input, device)
-            {
+            let reader = match DirectInputButtonReader::open_discovered(
+                &self.direct_input,
+                device,
+                Arc::clone(&self.health),
+            ) {
                 Ok(reader) => reader,
                 Err(error) => {
+                    self.health
+                        .device_open_failures
+                        .fetch_add(1, Ordering::Relaxed);
                     first_error.get_or_insert(error);
                     continue;
                 }
@@ -497,6 +603,7 @@ impl DirectInputButtonMonitor {
     }
 
     fn release_and_remove(&mut self, device_id: &str, events: &mut Vec<DirectInputEvent>) {
+        self.health.disconnects.fetch_add(1, Ordering::Relaxed);
         let name = self
             .readers
             .get(device_id)

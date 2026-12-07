@@ -4039,6 +4039,9 @@ fn run_virtual_routing_worker(
             }
         }
         let mut held_system_buttons = std::collections::BTreeSet::<(String, u32)>::new();
+        let mut health_logged_at = std::time::Instant::now();
+        let mut slow_routing_cycles = 0_u64;
+        let mut maximum_routing_cycle_micros = 0_u64;
         let identity = engine
             .as_ref()
             .map(|engine| {
@@ -4073,6 +4076,7 @@ fn run_virtual_routing_worker(
             };
         }
         while !stop.load(Ordering::SeqCst) {
+            let routing_cycle_started = std::time::Instant::now();
             while let Ok(update) = updates.try_recv() {
                 let switched = (|| -> Result<(String, Vec<ActiveEncoderModeSummary>), String> {
                     let engine = engine.as_mut().ok_or_else(|| {
@@ -4328,6 +4332,36 @@ fn run_virtual_routing_worker(
             known_devices = current_devices;
             if let Some(engine) = engine.as_mut() {
                 engine.tick().map_err(|error| error.to_string())?;
+            }
+            let routing_cycle_micros = routing_cycle_started
+                .elapsed()
+                .as_micros()
+                .min(u128::from(u64::MAX)) as u64;
+            maximum_routing_cycle_micros = maximum_routing_cycle_micros.max(routing_cycle_micros);
+            if routing_cycle_micros >= 20_000 {
+                slow_routing_cycles += 1;
+            }
+            if health_logged_at.elapsed() >= std::time::Duration::from_secs(60) {
+                let health = listener.health_snapshot();
+                diagnostics::info(
+                    "routing.health",
+                    format!(
+                        "devices={} scans={} discovery_failures={} opens={} open_failures={} reader_failures={} reacquisitions={} disconnects={} slow_polls={} max_poll_us={} slow_cycles={} max_cycle_us={}",
+                        known_devices.len(),
+                        health.discovery_scans,
+                        health.discovery_failures,
+                        health.device_open_attempts,
+                        health.device_open_failures,
+                        health.reader_failures,
+                        health.reacquisitions,
+                        health.disconnects,
+                        health.slow_poll_cycles,
+                        health.maximum_poll_micros,
+                        slow_routing_cycles,
+                        maximum_routing_cycle_micros,
+                    ),
+                );
+                health_logged_at = std::time::Instant::now();
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
