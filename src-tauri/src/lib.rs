@@ -9,9 +9,10 @@ use lmukit_core::storage::{
     SystemActionBinding, VirtualAnalogAxisMapping, VirtualAxisCalibration, VirtualAxisId,
     VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonHold, VirtualButtonMapping,
     VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl,
-    VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode, VirtualProfileMapping, Wheel,
-    WheelControlLabel, Workspace, WorkspaceClutchSettings, WorkspaceKind,
-    resolve_virtual_button_mappings, validate_assetto_corsa_root, validate_companion_apps_for_mode,
+    VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode, VirtualLayoutEntry,
+    VirtualProfileMapping, Wheel, WheelControlLabel, Workspace, WorkspaceClutchSettings,
+    WorkspaceKind, resolve_virtual_button_mappings, validate_assetto_corsa_root,
+    validate_companion_apps_for_mode,
 };
 use lmukit_virtual::{
     AxisCalibration, ClutchInput, ClutchMode, ClutchProcessor, EncoderGroup, EncoderMode,
@@ -32,6 +33,10 @@ use uuid::Uuid;
 mod audio;
 mod diagnostics;
 mod lmu_process;
+#[cfg(target_os = "windows")]
+mod routing_host;
+#[cfg(target_os = "windows")]
+mod startup;
 mod window_style;
 
 #[cfg(target_os = "windows")]
@@ -63,6 +68,21 @@ struct VirtualRoutingState {
     session: Mutex<Option<VirtualRoutingSession>>,
     status: Arc<Mutex<VirtualRoutingStatus>>,
     temporary_pause: Mutex<Option<TemporaryRoutingPause>>,
+    #[cfg(target_os = "windows")]
+    host: routing_host::RoutingHostSupervisor,
+}
+
+impl VirtualRoutingState {
+    #[cfg(target_os = "windows")]
+    fn local_host_state(data_dir: std::path::PathBuf) -> Self {
+        Self {
+            operation: Mutex::new(()),
+            session: Mutex::new(None),
+            status: Arc::new(Mutex::new(VirtualRoutingStatus::default())),
+            temporary_pause: Mutex::new(None),
+            host: routing_host::RoutingHostSupervisor::new(data_dir, 0, false),
+        }
+    }
 }
 
 struct TemporaryRoutingPause {
@@ -172,6 +192,7 @@ struct VirtualRoutingUpdate {
     clutch: Option<ClutchMode>,
     clutch_axis: Option<VirtualAxis>,
     analog_axes: Vec<RuntimeAnalogAxisMapping>,
+    expected_devices: BTreeSet<String>,
     selection_reason: String,
     ready: std::sync::mpsc::SyncSender<Result<(String, Vec<ActiveEncoderModeSummary>), String>>,
 }
@@ -215,7 +236,7 @@ impl Default for VirtualSetupSession {
 
 static LOOKUP_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct VirtualRoutingStatus {
     active: bool,
@@ -234,6 +255,19 @@ struct VirtualRoutingStatus {
     analog_axis_outputs: Vec<AnalogAxisOutputSummary>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+struct RoutingHostConfiguration {
+    profile_id: Uuid,
+    profile_name: String,
+    workspace_id: String,
+    device_id: u32,
+    layout: Vec<VirtualLayoutEntry>,
+    mapping: VirtualProfileMapping,
+    global_system_actions: Vec<SystemActionBinding>,
+    workspace_clutch: Option<WorkspaceClutchSettings>,
+    selection_reason: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TemporaryRoutingPauseLease {
@@ -241,7 +275,7 @@ struct TemporaryRoutingPauseLease {
     status: VirtualRoutingStatus,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AnalogAxisOutputSummary {
     name: String,
@@ -250,7 +284,7 @@ struct AnalogAxisOutputSummary {
     virtual_axis: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ActiveEncoderModeSummary {
     encoder_name: String,
@@ -683,6 +717,9 @@ struct AppSnapshot {
     classic_profile_layout: bool,
     input_mode: InputMode,
     auto_start_virtual_profile: bool,
+    start_on_boot: bool,
+    start_minimized: bool,
+    crash_restart_attempts: u8,
     companion_apps: Vec<CompanionApp>,
     lmu_launch_mode: LaunchMode,
 }
@@ -880,6 +917,9 @@ fn snapshot(state: State<'_, AppState>) -> Result<AppSnapshot, String> {
         classic_profile_layout: store.settings.classic_profile_layout,
         input_mode: store.settings.input_mode,
         auto_start_virtual_profile: store.settings.auto_start_virtual_profile,
+        start_on_boot: store.settings.start_on_boot,
+        start_minimized: store.settings.start_minimized,
+        crash_restart_attempts: store.settings.crash_restart_attempts,
         companion_apps: store.settings.companion_apps.clone(),
         lmu_launch_mode: store.settings.lmu_launch_mode,
     })
@@ -1116,6 +1156,55 @@ fn set_virtual_auto_start(enabled: bool, state: State<'_, AppState>) -> Result<(
         } else {
             "Automatic live-profile startup disabled"
         },
+    );
+    Ok(())
+}
+
+#[tauri::command]
+fn set_startup_preferences(
+    start_on_boot: bool,
+    start_minimized: bool,
+    crash_restart_attempts: u8,
+    app_state: State<'_, AppState>,
+    routing_state: State<'_, VirtualRoutingState>,
+) -> Result<(), String> {
+    if crash_restart_attempts > 10 {
+        return Err("Crash restart attempts must be between 0 and 10.".to_owned());
+    }
+    #[cfg(target_os = "windows")]
+    startup::set_start_on_boot(start_on_boot)?;
+    let mut store = app_state.0.lock().map_err(|error| error.to_string())?;
+    let previous_start_on_boot = store.settings.start_on_boot;
+    store.settings.start_on_boot = start_on_boot;
+    store.settings.start_minimized = start_minimized;
+    store.settings.crash_restart_attempts = crash_restart_attempts;
+    if let Err(error) = store.save_settings() {
+        #[cfg(target_os = "windows")]
+        let _ = startup::set_start_on_boot(previous_start_on_boot);
+        return Err(error.to_string());
+    }
+    drop(store);
+    #[cfg(target_os = "windows")]
+    let configure_running_host = crash_restart_attempts > 0
+        || routing_state
+            .host
+            .existing_status()
+            .ok()
+            .flatten()
+            .is_some();
+    #[cfg(target_os = "windows")]
+    if configure_running_host
+        && let Err(error) = routing_state
+            .host
+            .configure(crash_restart_attempts, start_minimized)
+    {
+        diagnostics::warn("routing.host.configure-failed", error);
+    }
+    diagnostics::info(
+        "app.startup.changed",
+        format!(
+            "start_on_boot={start_on_boot} start_minimized={start_minimized} crash_restart_attempts={crash_restart_attempts}"
+        ),
     );
     Ok(())
 }
@@ -2725,19 +2814,18 @@ async fn inspect_virtual_profile_button(
         .filter(|mapping| Some(mapping.modifiers.len()) == winning_specificity)
         .flat_map(|mapping| {
             let mut resolved = Vec::new();
-            if !mapping.hold.as_ref().is_some_and(|hold| hold.hold_only) {
-                if let Some(layout) = store
+            if !mapping.hold.as_ref().is_some_and(|hold| hold.hold_only)
+                && let Some(layout) = store
                     .virtual_layout_for_workspace(&profile.workspace_id)
                     .iter()
                     .find(|entry| entry.logical_action == mapping.logical_action)
-                {
-                    resolved.push(VirtualControlInspectionMatch {
-                        logical_action: mapping.logical_action.clone(),
-                        virtual_button: Some(layout.virtual_button),
-                        system_action: false,
-                        activation: "press",
-                    });
-                }
+            {
+                resolved.push(VirtualControlInspectionMatch {
+                    logical_action: mapping.logical_action.clone(),
+                    virtual_button: Some(layout.virtual_button),
+                    system_action: false,
+                    activation: "press",
+                });
             }
             if let Some(hold) = &mapping.hold
                 && let Some(layout) = store
@@ -3451,6 +3539,242 @@ fn start_virtual_routing_inner(
     start_virtual_routing_locked(profile_id, selection_reason, app_state, routing_state)
 }
 
+struct PreparedRoutingConfiguration {
+    layout: VirtualLayout,
+    mapping: ProfileMapping,
+    has_virtual_outputs: bool,
+    profile_system_actions: Vec<SystemActionBinding>,
+    clutch: Option<ClutchMode>,
+    clutch_axis: Option<VirtualAxis>,
+    analog_axes: Vec<RuntimeAnalogAxisMapping>,
+    expected_devices: BTreeSet<String>,
+}
+
+fn routing_expected_devices(
+    mapping: &VirtualProfileMapping,
+    global_system_actions: &[SystemActionBinding],
+) -> BTreeSet<String> {
+    let mut devices = BTreeSet::new();
+    let mut add_system_action = |binding: &SystemActionBinding| {
+        devices.insert(binding.device_id.clone());
+        devices.extend(
+            binding
+                .modifiers
+                .iter()
+                .map(|modifier| modifier.device_id.clone()),
+        );
+    };
+    mapping
+        .system_actions
+        .iter()
+        .for_each(&mut add_system_action);
+    global_system_actions
+        .iter()
+        .for_each(&mut add_system_action);
+    for mapping in &mapping.analog_axes {
+        devices.insert(mapping.input.device_id.clone());
+    }
+    if let Some(clutch) = &mapping.clutch {
+        let mut add_clutch_input = |input: &VirtualClutchInput| match input {
+            VirtualClutchInput::Button { device_id, .. } => {
+                devices.insert(device_id.clone());
+            }
+            VirtualClutchInput::Axis(input) => {
+                devices.insert(input.device_id.clone());
+            }
+        };
+        match clutch {
+            VirtualClutchMapping::Direct { input }
+            | VirtualClutchMapping::Combined { input, .. } => {
+                devices.insert(input.device_id.clone());
+            }
+            VirtualClutchMapping::Dual { full, bite, .. } => {
+                add_clutch_input(full);
+                add_clutch_input(bite);
+            }
+        }
+    }
+    devices
+}
+
+fn routing_configuration_from_store(
+    store: &Store,
+    profile_id: Uuid,
+    selection_reason: String,
+) -> Result<RoutingHostConfiguration, String> {
+    if store.settings.input_mode != InputMode::Virtual {
+        return Err(
+            "Switch the global input method to Virtual Input before enabling live remapping."
+                .to_owned(),
+        );
+    }
+    let profile = find_profile(store, profile_id)?;
+    if profile.workspace_id != store.settings.active_workspace_id {
+        return Err("That profile belongs to another workspace.".to_owned());
+    }
+    let mapping = profile.virtual_mapping.clone().unwrap_or_default();
+    if mapping.buttons.is_empty()
+        && mapping.encoder_groups.is_empty()
+        && mapping.system_actions.is_empty()
+        && mapping.clutch.is_none()
+        && mapping.analog_axes.is_empty()
+        && store.settings.global_system_actions.is_empty()
+    {
+        return Err("Learn at least one physical button for this profile first.".to_owned());
+    }
+    Ok(RoutingHostConfiguration {
+        profile_id,
+        profile_name: profile.name,
+        workspace_id: profile.workspace_id.clone(),
+        device_id: store.settings.virtual_device_id,
+        layout: store.virtual_layout().to_vec(),
+        mapping,
+        global_system_actions: store.settings.global_system_actions.clone(),
+        workspace_clutch: store
+            .workspace_clutch_settings(&profile.workspace_id)
+            .cloned(),
+        selection_reason,
+    })
+}
+
+fn prepare_routing_configuration(
+    configuration: &RoutingHostConfiguration,
+) -> Result<PreparedRoutingConfiguration, String> {
+    let persisted_mapping = &configuration.mapping;
+    let layout = VirtualLayout::new(
+        configuration
+            .layout
+            .iter()
+            .map(|entry| {
+                LogicalAction::new(entry.logical_action.clone())
+                    .map(|action| (action, entry.virtual_button))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())?;
+    let mapping = ProfileMapping::from_bindings(
+        persisted_mapping
+            .buttons
+            .iter()
+            .map(|entry| {
+                let trigger = PhysicalButton::new(entry.device_id.clone(), entry.physical_button)
+                    .map_err(|error| error.to_string())?;
+                let modifiers = entry
+                    .modifiers
+                    .iter()
+                    .map(|modifier| {
+                        PhysicalButton::new(modifier.device_id.clone(), modifier.physical_button)
+                            .map_err(|error| error.to_string())
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let action = LogicalAction::new(entry.logical_action.clone())
+                    .map_err(|error| error.to_string())?;
+                let binding = ProfileBinding::new(trigger, modifiers, action)
+                    .map_err(|error| error.to_string())?;
+                if let Some(hold) = &entry.hold {
+                    if hold.hold_only {
+                        binding
+                            .with_hold_only(std::time::Duration::from_millis(u64::from(
+                                hold.duration_ms,
+                            )))
+                            .map_err(|error| error.to_string())
+                    } else {
+                        binding
+                            .with_hold_action(
+                                LogicalAction::new(hold.logical_action.clone())
+                                    .map_err(|error| error.to_string())?,
+                                std::time::Duration::from_millis(u64::from(hold.duration_ms)),
+                            )
+                            .map_err(|error| error.to_string())
+                    }
+                } else {
+                    Ok(binding)
+                }
+            })
+            .collect::<Result<Vec<_>, String>>()?,
+    )
+    .map_err(|error| error.to_string())?
+    .with_encoder_groups(
+        persisted_mapping
+            .encoder_groups
+            .iter()
+            .map(|encoder| {
+                let control = |control: &lmukit_core::storage::VirtualEncoderControl| {
+                    PhysicalButton::new(control.device_id.clone(), control.physical_button)
+                        .map_err(|error| error.to_string())
+                };
+                EncoderGroup::new(
+                    encoder.name.clone(),
+                    control(&encoder.clockwise)?,
+                    control(&encoder.counterclockwise)?,
+                    encoder.cycle.as_ref().map(control).transpose()?,
+                    encoder
+                        .modes
+                        .iter()
+                        .map(|mode| {
+                            EncoderMode::new(
+                                mode.name.clone(),
+                                LogicalAction::new(mode.clockwise_action.clone())
+                                    .map_err(|error| error.to_string())?,
+                                LogicalAction::new(mode.counterclockwise_action.clone())
+                                    .map_err(|error| error.to_string())?,
+                            )
+                            .map_err(|error| error.to_string())
+                        })
+                        .collect::<Result<Vec<_>, String>>()?,
+                )
+                .map_err(|error| error.to_string())
+            })
+            .collect::<Result<Vec<_>, String>>()?,
+    )
+    .map_err(|error| error.to_string())?;
+    let (clutch, clutch_axis) = match persisted_mapping.clutch.as_ref() {
+        Some(mapping) => {
+            let workspace = configuration.workspace_clutch.as_ref().ok_or_else(|| {
+                "Select a persistent vJoy clutch axis for this workspace first.".to_owned()
+            })?;
+            (
+                Some(runtime_clutch_mode(mapping, workspace)?),
+                Some(runtime_virtual_axis(workspace.virtual_axis)),
+            )
+        }
+        None => (None, None),
+    };
+    let analog_axes = persisted_mapping
+        .analog_axes
+        .iter()
+        .map(runtime_analog_axis)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut expected_devices = mapping.device_ids();
+    expected_devices.extend(routing_expected_devices(
+        persisted_mapping,
+        &configuration.global_system_actions,
+    ));
+    if let Some(clutch_axis) = clutch_axis
+        && analog_axes
+            .iter()
+            .any(|mapping| mapping.output == clutch_axis)
+    {
+        return Err(
+            "The clutch and another analog mapping cannot write the same vJoy axis.".to_owned(),
+        );
+    }
+    Ok(PreparedRoutingConfiguration {
+        layout,
+        mapping,
+        has_virtual_outputs: !persisted_mapping.buttons.is_empty()
+            || !persisted_mapping.encoder_groups.is_empty()
+            || clutch.is_some()
+            || !analog_axes.is_empty(),
+        profile_system_actions: persisted_mapping.system_actions.clone(),
+        clutch,
+        clutch_axis,
+        analog_axes,
+        expected_devices,
+    })
+}
+
 fn start_virtual_routing_locked(
     profile_id: Uuid,
     selection_reason: String,
@@ -3471,6 +3795,36 @@ fn start_virtual_routing_locked(
         "routing.start.requested",
         format!("Profile {profile_id} · {selection_reason}"),
     );
+    #[cfg(target_os = "windows")]
+    if routing_host::enabled() {
+        let configuration = {
+            let store = app_state.0.lock().map_err(|error| error.to_string())?;
+            routing_configuration_from_store(&store, profile_id, selection_reason.clone())?
+        };
+        // Validate before crossing the process boundary so malformed saved
+        // mappings produce the same immediate error as the legacy worker.
+        let _ = prepare_routing_configuration(&configuration)?;
+        let next = routing_state.host.start(configuration)?;
+        *routing_state
+            .status
+            .lock()
+            .map_err(|error| error.to_string())? = next.clone();
+        if let Ok(mut store) = app_state.0.lock() {
+            store.settings.last_virtual_profile = Some(profile_id);
+            if let Err(error) = store.save_settings() {
+                diagnostics::warn("routing.last-profile.save", error.to_string());
+            }
+        }
+        diagnostics::info(
+            "routing.started",
+            format!(
+                "{} · {} · isolated routing host",
+                next.profile_name.as_deref().unwrap_or("Unknown profile"),
+                next.identity.as_deref().unwrap_or("Unknown virtual device")
+            ),
+        );
+        return Ok(next);
+    }
     let (
         profile_name,
         device_id,
@@ -3482,6 +3836,7 @@ fn start_virtual_routing_locked(
         clutch,
         clutch_axis,
         analog_axes,
+        expected_devices,
         workspace_id,
     ) = {
         let store = app_state.0.lock().map_err(|error| error.to_string())?;
@@ -3630,6 +3985,12 @@ fn start_virtual_routing_locked(
             || !persisted_mapping.encoder_groups.is_empty()
             || clutch.is_some()
             || !analog_axes.is_empty();
+        let global_system_actions = store.settings.global_system_actions.clone();
+        let mut expected_devices = mapping.device_ids();
+        expected_devices.extend(routing_expected_devices(
+            &persisted_mapping,
+            &global_system_actions,
+        ));
         (
             profile.name,
             store.settings.virtual_device_id,
@@ -3637,10 +3998,11 @@ fn start_virtual_routing_locked(
             mapping,
             has_virtual_outputs,
             persisted_mapping.system_actions,
-            store.settings.global_system_actions.clone(),
+            global_system_actions,
             clutch,
             clutch_axis,
             analog_axes,
+            expected_devices,
             profile.workspace_id,
         )
     };
@@ -3667,6 +4029,7 @@ fn start_virtual_routing_locked(
                 clutch,
                 clutch_axis,
                 analog_axes,
+                expected_devices,
                 selection_reason: selection_reason.clone(),
                 ready: ready_tx,
             })
@@ -3725,6 +4088,7 @@ fn start_virtual_routing_locked(
             clutch,
             clutch_axis,
             analog_axes,
+            expected_devices,
             audio::service(),
             worker_stop,
             status,
@@ -3952,7 +4316,153 @@ fn cancel_temporary_routing_pause(state: &VirtualRoutingState, auto_state: &Auto
     }
 }
 
+#[cfg(target_os = "windows")]
+fn start_local_routing_configuration(
+    configuration: RoutingHostConfiguration,
+    state: &VirtualRoutingState,
+) -> Result<VirtualRoutingStatus, String> {
+    let _operation = state.operation.lock().map_err(|error| error.to_string())?;
+    let PreparedRoutingConfiguration {
+        layout,
+        mapping,
+        has_virtual_outputs,
+        profile_system_actions,
+        clutch,
+        clutch_axis,
+        analog_axes,
+        expected_devices,
+    } = prepare_routing_configuration(&configuration)?;
+
+    if let Some(session) = state
+        .session
+        .lock()
+        .map_err(|error| error.to_string())?
+        .as_ref()
+        .filter(|session| {
+            session.workspace_id == configuration.workspace_id
+                && session.device_id == configuration.device_id
+                && session.has_virtual_backend
+        })
+    {
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
+        session
+            .update
+            .send(VirtualRoutingUpdate {
+                profile_id: configuration.profile_id,
+                profile_name: configuration.profile_name.clone(),
+                mapping,
+                profile_system_actions,
+                global_system_actions: configuration.global_system_actions,
+                clutch,
+                clutch_axis,
+                analog_axes,
+                expected_devices,
+                selection_reason: configuration.selection_reason.clone(),
+                ready: ready_tx,
+            })
+            .map_err(|_| "The isolated routing worker is unavailable.".to_owned())?;
+        let (identity, active_encoder_modes) = ready_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|_| {
+                "The isolated routing worker did not switch profiles in time.".to_owned()
+            })??;
+        let next = VirtualRoutingStatus {
+            active: true,
+            profile_id: Some(configuration.profile_id),
+            profile_name: Some(configuration.profile_name),
+            identity: Some(identity),
+            selection_reason: Some(configuration.selection_reason),
+            active_encoder_modes,
+            clutch_output_percent: clutch_axis.map(|_| 0.0),
+            clutch_axis: clutch_axis.map(virtual_axis_name).map(str::to_owned),
+            ..VirtualRoutingStatus::default()
+        };
+        *state.status.lock().map_err(|error| error.to_string())? = next.clone();
+        return Ok(next);
+    }
+
+    stop_virtual_routing_local(state)?;
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let worker_stop = Arc::clone(&stop);
+    let status = Arc::clone(&state.status);
+    let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
+    let (update_tx, update_rx) = std::sync::mpsc::channel();
+    let worker_profile_name = configuration.profile_name.clone();
+    let worker_selection_reason = configuration.selection_reason.clone();
+    let profile_id = configuration.profile_id;
+    let device_id = configuration.device_id;
+    let worker = std::thread::spawn(move || {
+        run_virtual_routing_worker(
+            profile_id,
+            worker_profile_name,
+            device_id,
+            layout,
+            mapping,
+            has_virtual_outputs,
+            profile_system_actions,
+            configuration.global_system_actions,
+            clutch,
+            clutch_axis,
+            analog_axes,
+            expected_devices,
+            audio::service(),
+            worker_stop,
+            status,
+            ready_tx,
+            worker_selection_reason,
+            update_rx,
+        );
+    });
+    let (identity, active_encoder_modes) =
+        match ready_rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(Ok(ready)) => ready,
+            Ok(Err(error)) => {
+                let _ = worker.join();
+                return Err(error);
+            }
+            Err(_) => {
+                stop.store(true, Ordering::SeqCst);
+                let _ = worker.join();
+                return Err(
+                    "The isolated routing worker did not start within five seconds.".to_owned(),
+                );
+            }
+        };
+    *state.session.lock().map_err(|error| error.to_string())? = Some(VirtualRoutingSession {
+        stop,
+        update: update_tx,
+        worker,
+        workspace_id: configuration.workspace_id,
+        device_id,
+        has_virtual_backend: has_virtual_outputs,
+    });
+    let next = VirtualRoutingStatus {
+        active: true,
+        profile_id: Some(profile_id),
+        profile_name: Some(configuration.profile_name),
+        identity: Some(identity),
+        selection_reason: Some(configuration.selection_reason),
+        active_encoder_modes,
+        clutch_output_percent: clutch_axis.map(|_| 0.0),
+        clutch_axis: clutch_axis.map(virtual_axis_name).map(str::to_owned),
+        ..VirtualRoutingStatus::default()
+    };
+    *state.status.lock().map_err(|error| error.to_string())? = next.clone();
+    Ok(next)
+}
+
 fn stop_virtual_routing_inner(state: &VirtualRoutingState) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if routing_host::enabled() {
+        let next = state.host.stop()?;
+        *state.status.lock().map_err(|error| error.to_string())? = next;
+        diagnostics::info("routing.stopped", "Isolated virtual input routing stopped");
+        return Ok(());
+    }
+    stop_virtual_routing_local(state)
+}
+
+fn stop_virtual_routing_local(state: &VirtualRoutingState) -> Result<(), String> {
     let session = state
         .session
         .lock()
@@ -3987,6 +4497,7 @@ fn run_virtual_routing_worker(
     clutch: Option<ClutchMode>,
     mut clutch_axis: Option<VirtualAxis>,
     analog_axes: Vec<RuntimeAnalogAxisMapping>,
+    expected_devices: BTreeSet<String>,
     audio_service: audio::AudioService,
     stop: Arc<std::sync::atomic::AtomicBool>,
     status: Arc<Mutex<VirtualRoutingStatus>>,
@@ -4001,7 +4512,8 @@ fn run_virtual_routing_worker(
         let mut global_system_actions = global_system_actions;
         let mut selection_reason = selection_reason;
         let mut analog_axes = analog_axes;
-        let mut listener = DirectInputButtonMonitor::new().map_err(|error| error.to_string())?;
+        let mut listener = DirectInputButtonMonitor::new_with_expected_devices(expected_devices)
+            .map_err(|error| error.to_string())?;
         let mut known_devices = listener
             .device_summaries()
             .into_iter()
@@ -4095,6 +4607,7 @@ fn run_virtual_routing_worker(
                     engine
                         .set_profile(update.mapping)
                         .map_err(|error| error.to_string())?;
+                    listener.set_expected_devices(update.expected_devices);
                     clutch = update
                         .clutch
                         .map(ClutchProcessor::new)
@@ -4408,6 +4921,7 @@ fn run_virtual_routing_worker(
     _clutch: Option<ClutchMode>,
     _clutch_axis: Option<VirtualAxis>,
     _analog_axes: Vec<RuntimeAnalogAxisMapping>,
+    _expected_devices: BTreeSet<String>,
     _audio_service: audio::AudioService,
     _stop: Arc<std::sync::atomic::AtomicBool>,
     _status: Arc<Mutex<VirtualRoutingStatus>>,
@@ -6399,11 +6913,38 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     diagnostics::install_panic_hook();
+    #[cfg(target_os = "windows")]
+    if let Some((token, data_dir, desktop_process_id, restart_attempts, start_minimized)) =
+        routing_host::host_arguments()
+    {
+        if let Err(error) = routing_host::run_host(
+            token,
+            data_dir,
+            desktop_process_id,
+            restart_attempts,
+            start_minimized,
+        ) {
+            eprintln!("Pivot routing host failed: {error}");
+        }
+        return;
+    }
     let store = Store::open().expect("Pivot data store should open");
+    #[cfg(target_os = "windows")]
+    let routing_data_dir = store.data_dir();
+    #[cfg(target_os = "windows")]
+    let crash_restart_attempts = store.settings.crash_restart_attempts;
+    #[cfg(target_os = "windows")]
+    let start_minimized = store.settings.start_minimized;
     if let Err(error) =
         diagnostics::initialise(&store.data_dir(), store.settings.log_retention_days)
     {
         eprintln!("Pivot logging could not start: {error}");
+    }
+    #[cfg(target_os = "windows")]
+    if store.settings.start_on_boot
+        && let Err(error) = startup::set_start_on_boot(true)
+    {
+        diagnostics::warn("app.startup.reconcile-failed", error);
     }
     match std::env::current_exe() {
         Ok(executable) => match store.refresh_companion_launcher_if_exists(&executable) {
@@ -6458,6 +6999,12 @@ pub fn run() {
             session: Mutex::new(None),
             status: Arc::new(Mutex::new(VirtualRoutingStatus::default())),
             temporary_pause: Mutex::new(None),
+            #[cfg(target_os = "windows")]
+            host: routing_host::RoutingHostSupervisor::new(
+                routing_data_dir,
+                crash_restart_attempts,
+                start_minimized,
+            ),
         })
         .manage(AutoProfileState(Mutex::new(AutoProfileRuntime::default())))
         .manage(CarContextState {
@@ -6473,8 +7020,57 @@ pub fn run() {
                 if let Err(error) = window_style::square_corners(&window) {
                     diagnostics::warn("window.square-corners.failed", error);
                 }
+                if start_minimized {
+                    let _ = window.hide();
+                }
             }
             setup_tray(app)?;
+            #[cfg(target_os = "windows")]
+            let restored_routing_host = {
+                let routing_state = app.state::<VirtualRoutingState>();
+                if crash_restart_attempts > 0
+                    && let Err(error) = routing_state
+                        .host
+                        .configure(crash_restart_attempts, start_minimized)
+                {
+                    diagnostics::warn("routing.host.configure-failed", error);
+                }
+                match routing_state.host.existing_status() {
+                    Ok(Some(status)) if status.active => {
+                        if let Some(profile_id) = status.profile_id {
+                            let configuration =
+                                app.state::<AppState>().0.lock().ok().and_then(|store| {
+                                    routing_configuration_from_store(
+                                        &store,
+                                        profile_id,
+                                        status.selection_reason.clone().unwrap_or_else(|| {
+                                            "Restored isolated routing".to_owned()
+                                        }),
+                                    )
+                                    .ok()
+                                });
+                            if let Some(configuration) = configuration {
+                                let _ = routing_state.host.adopt(configuration);
+                            }
+                        }
+                        if let Ok(mut current) = routing_state.status.lock() {
+                            *current = status;
+                        }
+                        diagnostics::info(
+                            "routing.host.reattached",
+                            "Reattached to the isolated routing host after desktop startup",
+                        );
+                        true
+                    }
+                    Ok(_) => false,
+                    Err(error) => {
+                        diagnostics::warn("routing.host.reattach-failed", error);
+                        false
+                    }
+                }
+            };
+            #[cfg(not(target_os = "windows"))]
+            let restored_routing_host = false;
             let audio_handle = app.handle().clone();
             app.state::<AudioState>().0.set_change_notifier(move || {
                 let _ = audio_handle.emit("audio-devices-changed", ());
@@ -6489,6 +7085,35 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                 }
             });
+            #[cfg(target_os = "windows")]
+            {
+                let handle = app.handle().clone();
+                let stop = Arc::clone(&handle.state::<CarContextState>().stop);
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Acquire) {
+                        let state = handle.state::<VirtualRoutingState>();
+                        match state.host.watchdog_tick() {
+                            Ok(Some(status)) => {
+                                if let Ok(mut current) = state.status.lock() {
+                                    let recovered = !current.active && status.active;
+                                    *current = status;
+                                    if recovered {
+                                        diagnostics::info(
+                                            "routing.host.recovered",
+                                            "The isolated routing host recovered live remapping",
+                                        );
+                                    }
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(error) => {
+                                diagnostics::warn("routing.host.recovery-failed", error);
+                            }
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                    }
+                });
+            }
             #[cfg(target_os = "windows")]
             {
                 let handle = app.handle().clone();
@@ -6516,7 +7141,7 @@ pub fn run() {
                         .then_some(profile_id)
                 })
             };
-            if let Some(profile_id) = auto_start_profile {
+            if !restored_routing_host && let Some(profile_id) = auto_start_profile {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     let app_state = handle.state::<AppState>();
@@ -6601,6 +7226,7 @@ pub fn run() {
             set_assetto_corsa_path,
             set_input_mode,
             set_virtual_auto_start,
+            set_startup_preferences,
             vjoy_setup_health,
             open_vjoy_download_page,
             set_log_retention_days,
@@ -6694,6 +7320,8 @@ pub fn run() {
             if let Ok(_operation) = state.operation.lock() {
                 let _ = stop_virtual_routing_inner(&state);
             }
+            #[cfg(target_os = "windows")]
+            state.host.shutdown();
             app_handle
                 .state::<CarContextState>()
                 .stop
@@ -7413,6 +8041,8 @@ mod tests {
                 selection_reason: "Test profile".to_owned(),
                 leases: BTreeSet::from([lease_id]),
             })),
+            #[cfg(target_os = "windows")]
+            host: routing_host::RoutingHostSupervisor::new(std::env::temp_dir(), 0, false),
         };
         let runtime = AutoProfileRuntime {
             temporarily_paused: true,

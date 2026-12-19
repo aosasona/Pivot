@@ -62,12 +62,20 @@ type Props = {
   companionApps: CompanionApp[];
   launchMode: "desktop" | "vr";
   autoStartVirtualProfile: boolean;
+  startOnBoot: boolean;
+  startMinimized: boolean;
+  crashRestartAttempts: number;
   inputMode: InputMode;
   workspaceKind: Workspace["kind"];
   appUpdate: AppUpdateState;
   onSaveFontScale: (scale: number) => void;
   onSetClassicProfileLayout: (enabled: boolean) => void;
   onSetVirtualAutoStart: (enabled: boolean) => void;
+  onSetStartupPreferences: (
+    startOnBoot: boolean,
+    startMinimized: boolean,
+    crashRestartAttempts: number,
+  ) => void;
   onInputModeChange: (mode: InputMode) => void;
   onSaveAssettoCorsaPath: (path: string) => void;
   onSaveSettings: (
@@ -121,12 +129,16 @@ export function SettingsPage(props: Props) {
     companionApps,
     launchMode,
     autoStartVirtualProfile,
+    startOnBoot,
+    startMinimized,
+    crashRestartAttempts,
     inputMode,
     workspaceKind,
     appUpdate,
     onSaveFontScale,
     onSetClassicProfileLayout,
     onSetVirtualAutoStart,
+    onSetStartupPreferences,
     onInputModeChange,
     onSaveAssettoCorsaPath,
     onSaveSettings,
@@ -629,6 +641,82 @@ export function SettingsPage(props: Props) {
             </button>
             <strong>{Math.round(draftScale * 100)}%</strong>
           </div>
+        </section>
+      )}
+
+      {activeSection === "general" && (
+        <section className="settings-card">
+          <SettingsHeading eyebrow="Windows" title="Startup and crash recovery">
+            Keep Pivot available in the notification area and automatically
+            recover the desktop after an unexpected native crash.
+          </SettingsHeading>
+          <label className="settings-toggle-row">
+            <span>
+              <strong>Start Pivot when I sign in</strong>
+              <small>Registers Pivot for this Windows account only.</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={startOnBoot}
+              disabled={busy}
+              onChange={(event) =>
+                onSetStartupPreferences(
+                  event.target.checked,
+                  startMinimized,
+                  crashRestartAttempts,
+                )
+              }
+            />
+          </label>
+          <label className="settings-toggle-row">
+            <span>
+              <strong>Start minimized to the notification area</strong>
+              <small>
+                Live remapping can start without opening the window.
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              checked={startMinimized}
+              disabled={busy}
+              onChange={(event) =>
+                onSetStartupPreferences(
+                  startOnBoot,
+                  event.target.checked,
+                  crashRestartAttempts,
+                )
+              }
+            />
+          </label>
+          <label className="settings-field">
+            <span>
+              <strong>Restart after a crash</strong>
+              <small>
+                Maximum consecutive desktop restart attempts. A stable minute
+                resets the counter; choose Never to disable recovery.
+              </small>
+            </span>
+            <select
+              value={crashRestartAttempts}
+              disabled={busy}
+              onChange={(event) =>
+                onSetStartupPreferences(
+                  startOnBoot,
+                  startMinimized,
+                  Number(event.target.value),
+                )
+              }
+            >
+              <option value={0}>Never</option>
+              {Array.from({ length: 10 }, (_, index) => index + 1).map(
+                (attempts) => (
+                  <option value={attempts} key={attempts}>
+                    {attempts} {attempts === 1 ? "attempt" : "attempts"}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
         </section>
       )}
 

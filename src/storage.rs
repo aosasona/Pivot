@@ -467,6 +467,12 @@ pub struct Settings {
     #[serde(default)]
     pub auto_start_virtual_profile: bool,
     #[serde(default)]
+    pub start_on_boot: bool,
+    #[serde(default)]
+    pub start_minimized: bool,
+    #[serde(default = "default_crash_restart_attempts")]
+    pub crash_restart_attempts: u8,
+    #[serde(default)]
     pub auto_profile_selection: bool,
     #[serde(default)]
     pub last_virtual_profile: Option<Uuid>,
@@ -625,6 +631,9 @@ impl Default for Settings {
             lmu_launch_mode: LaunchMode::Desktop,
             input_mode: InputMode::Legacy,
             auto_start_virtual_profile: false,
+            start_on_boot: false,
+            start_minimized: false,
+            crash_restart_attempts: default_crash_restart_attempts(),
             auto_profile_selection: false,
             last_virtual_profile: None,
             virtual_layout: Vec::new(),
@@ -640,6 +649,10 @@ impl Default for Settings {
             workspace_clutch_settings: Vec::new(),
         }
     }
+}
+
+fn default_crash_restart_attempts() -> u8 {
+    3
 }
 
 fn default_profile_workspace_id() -> String {
@@ -834,6 +847,9 @@ impl Store {
         }
         if !(1..=30).contains(&settings.log_retention_days) {
             settings.log_retention_days = default_log_retention_days();
+        }
+        if settings.crash_restart_attempts > 10 {
+            settings.crash_restart_attempts = default_crash_restart_attempts();
         }
         ensure_builtin_companion_apps(&mut settings.companion_apps);
         ensure_builtin_workspaces(&mut settings.workspaces);

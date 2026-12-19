@@ -73,6 +73,9 @@ export type Snapshot = {
   classicProfileLayout: boolean;
   inputMode: "legacy" | "virtual";
   autoStartVirtualProfile: boolean;
+  startOnBoot: boolean;
+  startMinimized: boolean;
+  crashRestartAttempts: number;
   companionApps: CompanionApp[];
   lmuLaunchMode: "desktop" | "vr";
 };
@@ -445,6 +448,9 @@ export const emptySnapshot: Snapshot = {
   classicProfileLayout: false,
   inputMode: "legacy",
   autoStartVirtualProfile: false,
+  startOnBoot: false,
+  startMinimized: false,
+  crashRestartAttempts: 3,
   companionApps: [],
   lmuLaunchMode: "desktop",
 };

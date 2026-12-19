@@ -262,6 +262,31 @@ pub struct ProfileMapping {
 }
 
 impl ProfileMapping {
+    /// Hardware IDs required by ordinary button and encoder mappings.
+    ///
+    /// Routing uses this set to keep DirectInput discovery dormant while the
+    /// active profile's devices are already present.
+    pub fn device_ids(&self) -> BTreeSet<String> {
+        let mut devices = BTreeSet::new();
+        for input in self.actions.keys().chain(self.holds.keys()) {
+            devices.insert(input.trigger.device_id.clone());
+            devices.extend(
+                input
+                    .modifiers
+                    .iter()
+                    .map(|modifier| modifier.device_id.clone()),
+            );
+        }
+        for encoder in self.encoder_groups.values() {
+            devices.insert(encoder.clockwise.device_id.clone());
+            devices.insert(encoder.counterclockwise.device_id.clone());
+            if let Some(cycle) = &encoder.cycle {
+                devices.insert(cycle.device_id.clone());
+            }
+        }
+        devices
+    }
+
     pub fn new(entries: impl IntoIterator<Item = (PhysicalButton, LogicalAction)>) -> Result<Self> {
         Self::from_bindings(
             entries

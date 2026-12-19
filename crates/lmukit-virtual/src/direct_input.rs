@@ -1,12 +1,12 @@
 //! DirectInput digital and analog consumer used by the desktop router.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::c_void,
     mem::size_of,
     ptr,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
@@ -158,6 +158,8 @@ pub struct DirectInputButtonMonitor {
     discovery_stop: mpsc::Sender<()>,
     discovery_worker: Option<thread::JoinHandle<()>>,
     health: Arc<DirectInputHealthCounters>,
+    expected_devices: Arc<Mutex<BTreeSet<String>>>,
+    connected_devices: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl DirectInputButtonReader {
@@ -372,12 +374,27 @@ enum BufferedControlEvent {
 
 impl DirectInputButtonMonitor {
     pub fn new() -> Result<Self> {
+        Self::new_with_expected_devices(std::iter::empty())
+    }
+
+    /// Starts a monitor whose background discovery becomes dormant as soon as
+    /// every required hardware ID is present. This avoids repeatedly entering
+    /// vendor DirectInput providers during a racing session.
+    pub fn new_with_expected_devices(
+        expected_devices: impl IntoIterator<Item = String>,
+    ) -> Result<Self> {
         let direct_input = create_direct_input()?;
         let initial_devices = list_devices_with(&direct_input)?;
         let health = Arc::new(DirectInputHealthCounters::default());
+        let expected_devices = Arc::new(Mutex::new(
+            expected_devices.into_iter().collect::<BTreeSet<_>>(),
+        ));
+        let connected_devices = Arc::new(Mutex::new(BTreeSet::new()));
         let (updates_tx, updates_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel();
         let discovery_health = Arc::clone(&health);
+        let discovery_expected = Arc::clone(&expected_devices);
+        let discovery_connected = Arc::clone(&connected_devices);
         let discovery_worker = thread::spawn(move || {
             let Ok(direct_input) = create_direct_input() else {
                 discovery_health
@@ -389,6 +406,16 @@ impl DirectInputButtonMonitor {
                 match stop_rx.recv_timeout(Duration::from_secs(1)) {
                     Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
+                }
+                let should_scan = discovery_expected
+                    .lock()
+                    .ok()
+                    .zip(discovery_connected.lock().ok())
+                    .is_some_and(|(expected, connected)| {
+                        connected.is_empty() || !expected.is_subset(&connected)
+                    });
+                if !should_scan {
+                    continue;
                 }
                 // Enumeration already reports stable instance/product IDs and
                 // names. Do not CreateDevice/GetCapabilities on every scan:
@@ -421,6 +448,8 @@ impl DirectInputButtonMonitor {
             discovery_stop: stop_tx,
             discovery_worker: Some(discovery_worker),
             health,
+            expected_devices,
+            connected_devices,
         };
         monitor.apply_discovered_devices(initial_devices)?;
         Ok(monitor)
@@ -546,6 +575,12 @@ impl DirectInputButtonMonitor {
         self.health.snapshot()
     }
 
+    pub fn set_expected_devices(&self, devices: impl IntoIterator<Item = String>) {
+        if let Ok(mut expected) = self.expected_devices.lock() {
+            *expected = devices.into_iter().collect();
+        }
+    }
+
     pub fn device_summaries(&self) -> Vec<DirectInputDeviceSummary> {
         self.readers
             .values()
@@ -594,6 +629,7 @@ impl DirectInputButtonMonitor {
             self.previous_axes.insert(device_id.clone(), axes);
             self.readers.insert(device_id, reader);
         }
+        self.refresh_connected_devices();
         if self.readers.is_empty()
             && let Some(error) = first_error
         {
@@ -627,6 +663,14 @@ impl DirectInputButtonMonitor {
             device_name: name,
         });
         self.readers.remove(device_id);
+        self.refresh_connected_devices();
+    }
+
+    fn refresh_connected_devices(&self) {
+        if let Ok(mut connected) = self.connected_devices.lock() {
+            connected.clear();
+            connected.extend(self.readers.keys().cloned());
+        }
     }
 }
 

@@ -998,6 +998,25 @@ export default function App() {
           : "Automatic live-profile startup disabled.",
       );
     });
+  const setStartupPreferences = (
+    startOnBoot: boolean,
+    startMinimized: boolean,
+    crashRestartAttempts: number,
+  ) =>
+    withBusy(async () => {
+      await invoke("set_startup_preferences", {
+        startOnBoot,
+        startMinimized,
+        crashRestartAttempts,
+      });
+      setSnapshot((current) => ({
+        ...current,
+        startOnBoot,
+        startMinimized,
+        crashRestartAttempts,
+      }));
+      setNotice("Windows startup and crash recovery settings saved.");
+    });
   const saveAssettoCorsaPath = (path: string) =>
     withBusy(async () => {
       await invoke("set_assetto_corsa_path", { path });
@@ -1391,12 +1410,16 @@ export default function App() {
                   companionApps={snapshot.companionApps}
                   launchMode={snapshot.lmuLaunchMode}
                   autoStartVirtualProfile={snapshot.autoStartVirtualProfile}
+                  startOnBoot={snapshot.startOnBoot}
+                  startMinimized={snapshot.startMinimized}
+                  crashRestartAttempts={snapshot.crashRestartAttempts}
                   inputMode={snapshot.inputMode}
                   workspaceKind={snapshot.activeWorkspaceKind}
                   appUpdate={updater.state}
                   onSaveFontScale={saveFontScale}
                   onSetClassicProfileLayout={setClassicProfileLayout}
                   onSetVirtualAutoStart={setVirtualAutoStart}
+                  onSetStartupPreferences={setStartupPreferences}
                   onInputModeChange={changeInputMode}
                   onSaveAssettoCorsaPath={saveAssettoCorsaPath}
                   onSaveSettings={saveAppSettings}
