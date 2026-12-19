@@ -1,11 +1,12 @@
 {
-  "version": "0.6.26",
-  "title": "Critical input-routing stability",
-  "summary": "Pivot now keeps its DirectInput driver lifetime stable throughout a session and recovers controllers independently after a temporary device loss.",
+  "version": "0.6.27",
+  "title": "Resilient routing and crash recovery",
+  "summary": "Pivot now isolates live input routing from the desktop, can recover the interface after a crash, and makes wheel-wide binding replacement explicit and safe.",
   "highlights": [
-    "Stop recreating DirectInput and vendor driver objects every second while routing is active.",
-    "Reopen controllers by their exact DirectInput instance instead of a list position that can change after USB reordering.",
-    "Allow healthy controllers to reconnect even when another stale controller still refuses acquisition.",
-    "Treat periodic discovery as advisory so one incomplete scan cannot tear down an otherwise healthy input reader."
+    "Keep DirectInput and vJoy routing alive in an isolated supervised host if the desktop or WebView crashes.",
+    "Optionally start Pivot with Windows, begin minimized, and restart the desktop a bounded number of times after an unexpected failure.",
+    "Avoid unnecessary DirectInput discovery while every active profile device remains connected.",
+    "Expose routing health diagnostics for clearer troubleshooting after a controller or desktop failure.",
+    "Replace one action's old bindings across every profile for a wheel, or retain them with the existing additive propagation flow."
   ]
 }
