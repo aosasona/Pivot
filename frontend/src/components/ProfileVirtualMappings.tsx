@@ -504,34 +504,40 @@ export function ProfileVirtualMappings({
   const shareMappingWithWheelProfiles = (mapping: VirtualProfileMapping) => {
     if (!profile.wheelId) return;
     const wheelName = profile.wheelName ?? "this wheel";
+    const apply = (replaceExistingAction: boolean) => {
+      setSavingMapping(true);
+      setError(null);
+      void withRoutingPaused(() =>
+        invoke<WheelVirtualMapping>("save_wheel_virtual_profile_button", {
+          profileId: profile.id,
+          proposed: mapping,
+          replaceConflict: false,
+          replaceExistingAction,
+        }),
+      )
+        .then((result) => {
+          setMappings(result.mappings);
+          setConfirmation(null);
+          onNotice(
+            replaceExistingAction
+              ? `${mapping.logicalAction} now uses only ${describeControl(mapping, controlLabels)} across ${result.profileCount} ${wheelName} profile${result.profileCount === 1 ? "" : "s"}.`
+              : `${mapping.logicalAction} now also uses ${describeControl(mapping, controlLabels)} across ${result.profileCount} ${wheelName} profile${result.profileCount === 1 ? "" : "s"}.`,
+          );
+        })
+        .catch((reason) => {
+          const message = String(reason);
+          setError(message);
+          onNotice(message);
+        })
+        .finally(() => setSavingMapping(false));
+    };
     setConfirmation({
       title: `Use this control in all ${wheelName} profiles?`,
-      description: `${describeControl(mapping, controlLabels)} will trigger “${mapping.logicalAction}” in every ${wheelName} profile in this workspace. Existing profile-specific mappings are preserved; this control may trigger multiple actions where another mapping already uses it.`,
-      confirmLabel: "Apply this binding",
-      onConfirm: () => {
-        setSavingMapping(true);
-        setError(null);
-        void withRoutingPaused(() =>
-          invoke<WheelVirtualMapping>("save_wheel_virtual_profile_button", {
-            profileId: profile.id,
-            proposed: mapping,
-            replaceConflict: false,
-          }),
-        )
-          .then((result) => {
-            setMappings(result.mappings);
-            setConfirmation(null);
-            onNotice(
-              `${mapping.logicalAction} now uses ${describeControl(mapping, controlLabels)} across ${result.profileCount} ${wheelName} profile${result.profileCount === 1 ? "" : "s"}.`,
-            );
-          })
-          .catch((reason) => {
-            const message = String(reason);
-            setError(message);
-            onNotice(message);
-          })
-          .finally(() => setSavingMapping(false));
-      },
+      description: `${describeControl(mapping, controlLabels)} can be added as another “${mapping.logicalAction}” control in every ${wheelName} profile, or it can replace every existing “${mapping.logicalAction}” binding for this wheel. Other actions are not changed.`,
+      confirmLabel: "Add alongside existing",
+      onConfirm: () => apply(false),
+      alternateLabel: "Replace old bindings",
+      onAlternate: () => apply(true),
     });
   };
 

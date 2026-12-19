@@ -2714,6 +2714,7 @@ fn save_wheel_virtual_profile_button(
     profile_id: Uuid,
     proposed: VirtualProfileMappingSummary,
     replace_conflict: bool,
+    replace_existing_action: bool,
     state: State<'_, AppState>,
 ) -> Result<WheelVirtualMappingSummary, String> {
     let store = state.0.lock().map_err(|error| error.to_string())?;
@@ -2735,6 +2736,7 @@ fn save_wheel_virtual_profile_button(
             profile_id,
             stored_button_mapping(proposed),
             conflict_resolution,
+            replace_existing_action,
         )
         .map_err(|error| error.to_string())?;
     Ok(WheelVirtualMappingSummary {

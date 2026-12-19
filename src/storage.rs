@@ -1366,6 +1366,7 @@ impl Store {
         profile_id: Uuid,
         proposed: VirtualButtonMapping,
         conflict_resolution: VirtualButtonConflictResolution,
+        replace_existing_action: bool,
     ) -> Result<(VirtualProfileMapping, usize)> {
         let source = self
             .profiles()?
@@ -1385,6 +1386,11 @@ impl Store {
             })
             .map(|mut profile| {
                 let mut mapping = profile.virtual_mapping.take().unwrap_or_default();
+                if replace_existing_action {
+                    mapping
+                        .buttons
+                        .retain(|entry| entry.logical_action != proposed.logical_action);
+                }
                 apply_virtual_button_mapping(&mut mapping, &proposed, conflict_resolution)?;
                 validate_virtual_mapping(&mapping, layout)?;
                 profile.virtual_mapping = Some(mapping);
@@ -4743,6 +4749,7 @@ mod tests {
                 first.id,
                 proposed.clone(),
                 VirtualButtonConflictResolution::AlsoTrigger,
+                false,
             )
             .unwrap();
         assert_eq!(count, 2);
@@ -4768,6 +4775,70 @@ mod tests {
                 .virtual_mapping
                 .is_none()
         );
+    }
+
+    #[test]
+    fn replaces_one_actions_old_bindings_across_wheel_profiles() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open_at(temp.path().join("lmukit")).unwrap();
+        let wheel = store.create_wheel(None, "Shared wheel".into()).unwrap();
+        let first = store.create_virtual_profile("First").unwrap();
+        let second = store.create_virtual_profile("Second").unwrap();
+        store
+            .assign_profile_wheel(first.id, Some(wheel.id))
+            .unwrap();
+        store
+            .assign_profile_wheel(second.id, Some(wheel.id))
+            .unwrap();
+        store.settings.virtual_layout = vec![VirtualLayoutEntry {
+            logical_action: "Pit limiter".into(),
+            virtual_button: 1,
+        }];
+        for (profile_id, button) in [(first.id, 4), (second.id, 9)] {
+            store
+                .assign_profile_virtual_button(
+                    profile_id,
+                    VirtualButtonMapping {
+                        device_id: "wheel".into(),
+                        device_name: "Shared wheel".into(),
+                        physical_button: button,
+                        modifiers: Vec::new(),
+                        logical_action: "Pit limiter".into(),
+                        hold: None,
+                    },
+                    VirtualButtonConflictResolution::Reject,
+                )
+                .unwrap();
+        }
+        let replacement = VirtualButtonMapping {
+            device_id: "wheel".into(),
+            device_name: "Shared wheel".into(),
+            physical_button: 12,
+            modifiers: Vec::new(),
+            logical_action: "Pit limiter".into(),
+            hold: None,
+        };
+
+        store
+            .assign_wheel_virtual_button(
+                first.id,
+                replacement.clone(),
+                VirtualButtonConflictResolution::AlsoTrigger,
+                true,
+            )
+            .unwrap();
+
+        for profile in store
+            .profiles()
+            .unwrap()
+            .into_iter()
+            .filter(|profile| profile.wheel_id == Some(wheel.id))
+        {
+            assert_eq!(
+                profile.virtual_mapping.unwrap().buttons,
+                vec![replacement.clone()]
+            );
+        }
     }
 
     #[test]
