@@ -534,9 +534,9 @@ export function ProfileVirtualMappings({
     setConfirmation({
       title: `Use this control in all ${wheelName} profiles?`,
       description: `${describeControl(mapping, controlLabels)} can be added as another “${mapping.logicalAction}” control in every ${wheelName} profile, or it can replace every existing “${mapping.logicalAction}” binding for this wheel. Other actions are not changed.`,
-      confirmLabel: "Add alongside existing",
+      confirmLabel: "Add as another",
       onConfirm: () => apply(false),
-      alternateLabel: "Replace old bindings",
+      alternateLabel: "Replace existing",
       onAlternate: () => apply(true),
     });
   };

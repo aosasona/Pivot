@@ -31,7 +31,7 @@ export function ConfirmDialog({
       }}
     >
       <section
-        className="confirm-dialog"
+        className={`confirm-dialog${confirmation.alternateLabel ? " has-alternate" : ""}`}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
@@ -48,7 +48,7 @@ export function ConfirmDialog({
         <span className="eyebrow">Please confirm</span>
         <h2 id="confirm-title">{confirmation.title}</h2>
         <p>{confirmation.description}</p>
-        <div>
+        <div className="confirm-dialog-actions">
           {!confirmation.hideCancel && (
             <button className="secondary" disabled={busy} onClick={onClose}>
               {confirmation.cancelLabel ?? "Cancel"}
@@ -56,7 +56,7 @@ export function ConfirmDialog({
           )}
           {confirmation.alternateLabel && confirmation.onAlternate && (
             <button
-              className="secondary"
+              className="secondary alternate"
               disabled={busy}
               onClick={confirmation.onAlternate}
             >

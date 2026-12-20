@@ -103,9 +103,9 @@ textarea {
 textarea {
   resize: vertical;
 }
-input:not([type="checkbox"]):not([type="range"]):not(
-    [type="file"]
-  ):hover:not(:disabled),
+input:not([type="checkbox"]):not([type="range"]):not([type="file"]):hover:not(
+    :disabled
+  ),
 textarea:hover:not(:disabled) {
   border-color: #4c4c4c;
 }
@@ -3019,6 +3019,9 @@ footer {
   background: #181818;
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.65);
 }
+.confirm-dialog.has-alternate {
+  width: min(520px, 100%);
+}
 .update-dialog-backdrop {
   z-index: 130;
 }
@@ -3330,11 +3333,41 @@ footer {
   font-size: calc(12px * var(--font-scale));
   line-height: 1.6;
 }
-.confirm-dialog > div {
+.confirm-dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 22px;
+}
+.confirm-dialog-actions > button {
+  min-width: 92px;
+  line-height: 1.25;
+}
+.confirm-dialog.has-alternate .confirm-dialog-actions {
+  display: grid;
+  grid-template-columns: auto minmax(132px, 1fr) minmax(132px, 1fr);
+}
+.confirm-dialog.has-alternate .confirm-dialog-actions > button {
+  min-height: 42px;
+  padding-inline: 14px;
+}
+.confirm-dialog.has-alternate .confirm-dialog-actions .alternate {
+  border-color: #454545;
+  background: #202020;
+  color: #e3e3e3;
+}
+.confirm-dialog.has-alternate .confirm-dialog-actions .alternate:hover {
+  border-color: #666666;
+  background: #282828;
+}
+@media (max-width: 560px) {
+  .confirm-dialog.has-alternate .confirm-dialog-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .confirm-dialog.has-alternate .confirm-dialog-actions > button:first-child {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 .dialog-close {
   position: absolute;
