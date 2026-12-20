@@ -3479,7 +3479,13 @@ fn confirmed_class(context: &CarContextSummary) -> Option<&str> {
             context.session_state,
             LmuSessionState::Session | LmuSessionState::Realtime | LmuSessionState::Replay
         ))
-    .then_some(context.class_id.as_deref())
+    .then_some(context.class_id.as_deref().or_else(|| {
+        context
+            .class_raw
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+    }))
     .flatten()
 }
 
@@ -7899,6 +7905,37 @@ fn poll_hotkeys(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn confirmed_lmu_context(class_id: Option<&str>, class_raw: &str) -> CarContextSummary {
+        CarContextSummary {
+            connected: true,
+            class_id: class_id.map(str::to_owned),
+            class_raw: Some(class_raw.to_owned()),
+            status: LmuCarContextStatus::Confirmed,
+            session_state: LmuSessionState::Realtime,
+            ..CarContextSummary::default()
+        }
+    }
+
+    #[test]
+    fn confirmed_lmu_class_prefers_a_verified_alias_but_accepts_an_exact_raw_fallback() {
+        let built_in = confirmed_lmu_context(Some("HY"), "Hyper");
+        assert_eq!(confirmed_class(&built_in), Some("HY"));
+
+        let future_class = confirmed_lmu_context(None, "  Future_Cup  ");
+        assert_eq!(confirmed_class(&future_class), Some("Future_Cup"));
+    }
+
+    #[test]
+    fn raw_lmu_class_fallback_still_requires_a_confirmed_driving_context() {
+        let mut context = confirmed_lmu_context(None, "Future_Cup");
+        context.status = LmuCarContextStatus::Stale;
+        assert_eq!(confirmed_class(&context), None);
+
+        context.status = LmuCarContextStatus::Confirmed;
+        context.session_state = LmuSessionState::Loading;
+        assert_eq!(confirmed_class(&context), None);
+    }
 
     fn microphone_binding(button: u32, modifiers: Vec<u32>) -> SystemActionBinding {
         SystemActionBinding {

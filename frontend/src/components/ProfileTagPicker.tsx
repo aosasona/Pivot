@@ -189,7 +189,7 @@ export function ProfileTagPicker({
           ? "Use exact tags from the car's ui_car.json. Any matching tag can select this profile automatically."
           : mode === "custom"
             ? "Optional labels to help organise profiles in this workspace."
-            : "Choose any relevant car classes, or type to create your own tag."}
+            : "Choose a built-in class, or enter LMU's exact reported class name for a future class."}
       </small>
     </div>
   );

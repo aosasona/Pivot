@@ -52,13 +52,24 @@ export function AutomaticSelectionPage({
   const [error, setError] = useState<string | null>(null);
   const tags = useMemo(() => {
     const known = isLmu ? [...DEFAULT_LMU_CLASS_TAGS] : [];
-    return Array.from(
-      new Set([...known, ...profiles.flatMap((profile) => profile.classTags)]),
-    ).sort((left, right) =>
-      (isLmu ? displayClassTag(left) : left).localeCompare(
-        isLmu ? displayClassTag(right) : right,
-      ),
-    );
+    const candidates = [
+      ...known,
+      ...profiles.flatMap((profile) => profile.classTags),
+      ...(isLmu ? profiles.flatMap((profile) => profile.customTags) : []),
+    ];
+    return candidates
+      .filter(
+        (tag, index) =>
+          candidates.findIndex(
+            (candidate) =>
+              candidate.trim().toLowerCase() === tag.trim().toLowerCase(),
+          ) === index,
+      )
+      .sort((left, right) =>
+        (isLmu ? displayClassTag(left) : left).localeCompare(
+          isLmu ? displayClassTag(right) : right,
+        ),
+      );
   }, [isLmu, profiles]);
 
   useEffect(() => {
@@ -79,16 +90,21 @@ export function AutomaticSelectionPage({
       const profile = profiles.find(
         (candidate) => candidate.name === profileName,
       );
-      if (
-        profile &&
-        !profile.classTags.some(
-          (tag) => tag.toLowerCase() === classTag.toLowerCase(),
-        )
-      ) {
+      const hasClassTag = profile?.classTags.some(
+        (tag) => tag.toLowerCase() === classTag.toLowerCase(),
+      );
+      const hasMatchingCustomTag = profile?.customTags.some(
+        (tag) => tag.toLowerCase() === classTag.toLowerCase(),
+      );
+      if (profile && (!hasClassTag || hasMatchingCustomTag)) {
         await invoke("set_profile_categories", {
           profileId: profile.id,
-          classTags: [...profile.classTags, classTag],
-          customTags: profile.customTags,
+          classTags: hasClassTag
+            ? profile.classTags
+            : [...profile.classTags, classTag],
+          customTags: profile.customTags.filter(
+            (tag) => tag.toLowerCase() !== classTag.toLowerCase(),
+          ),
         });
       }
       const next = await invoke<VirtualProfileDefault[]>(
@@ -182,8 +198,8 @@ export function AutomaticSelectionPage({
         <div className="automatic-selection-summary-copy">
           <strong>Choose the profile for each class</strong>
           <p>
-            Select any profile below. Pivot adds the matching tag automatically
-            when needed.
+            Select any profile below. Custom LMU tags use an exact match against
+            the class name reported by the game.
           </p>
         </div>
       </div>
