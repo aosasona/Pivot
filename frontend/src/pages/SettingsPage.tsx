@@ -688,7 +688,7 @@ export function SettingsPage(props: Props) {
               }
             />
           </label>
-          <label className="settings-field">
+          <label className="settings-select-row">
             <span>
               <strong>Restart after a crash</strong>
               <small>

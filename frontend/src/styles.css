@@ -4216,6 +4216,47 @@ textarea,
   font-size: calc(11px * var(--font-scale));
   line-height: 1.4;
 }
+.settings-select-row {
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, auto);
+  align-items: center;
+  gap: 24px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: #151515;
+}
+.settings-select-row > span {
+  min-width: 0;
+}
+.settings-select-row strong,
+.settings-select-row small {
+  display: block;
+}
+.settings-select-row strong {
+  color: #e4e4e4;
+  font-size: calc(13px * var(--font-scale));
+}
+.settings-select-row small {
+  max-width: 760px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.4;
+}
+.settings-select-row select {
+  min-width: 140px;
+}
+@media (max-width: 700px) {
+  .settings-select-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .settings-select-row select {
+    width: 100%;
+  }
+}
 .path-input {
   display: flex;
   border: 1px solid var(--line);
