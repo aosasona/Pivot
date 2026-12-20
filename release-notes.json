@@ -1,12 +1,12 @@
 {
-  "version": "0.6.27",
-  "title": "Resilient routing and crash recovery",
-  "summary": "Pivot now isolates live input routing from the desktop, can recover the interface after a crash, and makes wheel-wide binding replacement explicit and safe.",
+  "version": "0.6.28",
+  "title": "Future-ready LMU class switching",
+  "summary": "Pivot now supports LMU's Innovative Car class, preserves existing user-created tags, and can use exact custom class names for future automatic profile switching.",
   "highlights": [
-    "Keep DirectInput and vJoy routing alive in an isolated supervised host if the desktop or WebView crashes.",
-    "Optionally start Pivot with Windows, begin minimized, and restart the desktop a bounded number of times after an unexpected failure.",
-    "Avoid unnecessary DirectInput discovery while every active profile device remains connected.",
-    "Expose routing health diagnostics for clearer troubleshooting after a controller or desktop failure.",
-    "Replace one action's old bindings across every profile for a wheel, or retain them with the existing additive propagation flow."
+    "Detect LMU's new Innovative Car class as IC and preserve profiles previously tagged Innovative.",
+    "Show custom LMU tags on Auto Switch and match future classes by their exact reported name without guessing aliases.",
+    "Show a native notification when Pivot intentionally starts minimized in the notification area.",
+    "Present crash-recovery settings as a properly aligned settings row.",
+    "Make additive versus replacement wheel-wide input copying clearer in a dedicated three-choice confirmation layout."
   ]
 }
