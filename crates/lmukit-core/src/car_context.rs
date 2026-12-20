@@ -11,6 +11,7 @@ pub const CLASS_GTE: &str = "GTE";
 pub const CLASS_LMP3: &str = "LMP3";
 pub const CLASS_LMP2: &str = "LMP2";
 pub const CLASS_HY: &str = "HY";
+pub const CLASS_IC: &str = "IC";
 
 pub fn display_existing_class(class_id: &str) -> &str {
     if class_id.eq_ignore_ascii_case(CLASS_GT3) {
@@ -77,6 +78,7 @@ pub fn normalize_existing_class(raw: &str) -> Option<&'static str> {
         "LMP3" | "LMP 3" => Some(CLASS_LMP3),
         "LMP2" | "LMP 2" | "LMP2_ELMS" | "LMP2_WEC" => Some(CLASS_LMP2),
         "HY" | "HYPER" | "HYPERCAR" => Some(CLASS_HY),
+        "IC" | "INNOVATIVE" | "INNOVATIVE CAR" => Some(CLASS_IC),
         _ => None,
     }
 }
@@ -159,6 +161,9 @@ mod tests {
             ("Hypercar", CLASS_HY),
             ("Hyper", CLASS_HY),
             ("hy", CLASS_HY),
+            ("Innovative", CLASS_IC),
+            ("Innovative Car", CLASS_IC),
+            ("ic", CLASS_IC),
         ];
 
         for (raw, expected) in cases {

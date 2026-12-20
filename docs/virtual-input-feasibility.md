@@ -14,7 +14,7 @@ Pivot currently has one production operating model: a saved profile owns a valid
 The current data model already supports the product concepts that should be reused:
 
 - Profiles retain their UUID, name, settings, bindings, reusable `wheel_id`, and independent `class_tags` and `custom_tags`.
-- A profile can carry several existing class tags. The built-in UI choices are `LMGT3`, `GTE`, `LMP3`, `LMP2`, and `HY`; an empty class list means generic. LMGT3 retains the original persisted `GT3` identifier for compatibility.
+- A profile can carry several existing class tags. The built-in UI choices are `LMGT3`, `GTE`, `LMP3`, `LMP2`, `HY`, and `IC`; an empty class list means generic. LMGT3 retains the original persisted `GT3` identifier for compatibility.
 - Several profiles can already reference the same reusable wheel, including several profiles for the same class.
 - Legacy wheel metadata is migrated additively by matching brand and wheel name. Settings and profile additions use Serde defaults so older JSON remains readable.
 - Physical input learning uses Windows `RawGameController`. Each capture listener starts on a fresh OS thread to avoid conflicting with the webview's WinRT apartment mode.
@@ -23,7 +23,7 @@ The repository now has an experimental continuous DirectInput press/release moni
 
 ### Existing class IDs and proposed context aliases
 
-The stored IDs remain the existing `GT3`, `GTE`, `LMP3`, `LMP2`, and `HY` values, while the UI presents `GT3` as the technically correct current class name `LMGT3`. A context provider may compare a conservative alias to those IDs, but must not rewrite a profile's stored tags merely because an alias was observed.
+The stored IDs are `GT3`, `GTE`, `LMP3`, `LMP2`, `HY`, and `IC`, while the UI presents `GT3` as the technically correct current class name `LMGT3`. A context provider may compare a conservative alias to those IDs, but must not rewrite a profile's stored tags merely because an alias was observed.
 
 | Observed value                                  | Existing class ID | Rule                                                                                     |
 | ----------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
@@ -32,6 +32,7 @@ The stored IDs remain the existing `GT3`, `GTE`, `LMP3`, `LMP2`, and `HY` values
 | `LMP3`, `LMP 3`                                 | `LMP3`            | Whitespace-only spelling alias.                                                          |
 | `LMP2`, `LMP 2`, `LMP2_ELMS`, `LMP2_WEC`       | `LMP2`            | LMU reports `LMP2_ELMS` for ELMS; `LMP2_WEC` is an explicitly accepted WEC alias.        |
 | `HY`, `Hyper`, `Hypercar`                       | `HY`              | LMU reports `Hyper` for the observed Hypercar entry; the others remain accepted aliases. |
+| `IC`, `Innovative`, `Innovative Car`            | `IC`              | LMU reports `Innovative` for the Garage 56 Chevrolet Camaro entry.                       |
 
 Matching should be case-insensitive and trim surrounding whitespace. Values such as `LMH`, `LMDh`, `GTP`, manufacturer names, and model identifiers remain **unknown** until actual LMU payloads establish their semantics; they must not be guessed into `HY`. Unknown or ambiguous values never cause an automatic profile change.
 

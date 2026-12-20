@@ -1695,6 +1695,9 @@ img.profile-card-icon {
 .class-lmp3 {
   --class-color: #8b4bb8;
 }
+.class-ic {
+  --class-color: #b7b7b7;
+}
 .profile-tags .class-tag[class*="class-"] {
   border-color: color-mix(in srgb, var(--class-color) 55%, transparent);
   background: color-mix(in srgb, var(--class-color) 15%, #171717);

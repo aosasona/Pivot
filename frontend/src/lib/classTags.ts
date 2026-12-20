@@ -4,6 +4,7 @@ export const DEFAULT_LMU_CLASS_TAGS = [
   "LMP3",
   "LMP2",
   "HY",
+  "IC",
 ] as const;
 
 export function displayClassTag(tag: string): string {
