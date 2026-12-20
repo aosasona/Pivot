@@ -177,11 +177,14 @@ impl RoutingHostSupervisor {
     }
 
     pub fn shutdown(&self) {
-        let Ok(descriptor) = self.current_descriptor() else {
-            return;
+        let _ = self.shutdown_and_wait(Duration::from_secs(2));
+    }
+
+    pub fn shutdown_and_wait(&self, timeout: Duration) -> Result<(), String> {
+        let Some(descriptor) = self.current_descriptor()? else {
+            return Ok(());
         };
-        let Some(descriptor) = descriptor else { return };
-        let _ = send_request(
+        let response = send_request(
             &descriptor,
             HostRequest::Shutdown {
                 token: descriptor.token.clone(),
@@ -191,6 +194,27 @@ impl RoutingHostSupervisor {
             runtime.desired = None;
             runtime.descriptor = None;
         }
+        match response {
+            Ok(HostResponse::ShuttingDown) => {}
+            Ok(HostResponse::Error { message }) => return Err(message),
+            Ok(HostResponse::Status { .. }) => {
+                return Err("Pivot's routing host did not accept the shutdown request.".to_owned());
+            }
+            Err(error) if process_is_running(descriptor.process_id) => return Err(error),
+            Err(_) => return Ok(()),
+        }
+
+        let started = Instant::now();
+        while process_is_running(descriptor.process_id) {
+            if started.elapsed() >= timeout {
+                return Err(format!(
+                    "Pivot's routing host did not exit within {} seconds.",
+                    timeout.as_secs()
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        Ok(())
     }
 
     /// Checks the host and restores the last requested configuration after an

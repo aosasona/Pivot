@@ -1272,9 +1272,16 @@ fn prepare_for_update_inner(app: &tauri::AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     cancel_temporary_routing_pause(&routing_state, &auto_state);
     stop_virtual_routing_inner(&routing_state)?;
+    #[cfg(target_os = "windows")]
+    routing_state
+        .host
+        .shutdown_and_wait(std::time::Duration::from_secs(5))
+        .map_err(|error| {
+            format!("Could not stop Pivot's routing host before installing the update: {error}")
+        })?;
     diagnostics::info(
         "app.update.prepared",
-        "Stopped live remapping and released virtual outputs before update installation",
+        "Stopped live remapping, released virtual outputs, and shut down the routing host before update installation",
     );
     Ok(())
 }
