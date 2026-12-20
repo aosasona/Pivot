@@ -94,6 +94,13 @@ fn default_bite_point_percent() -> u8 {
     50
 }
 
+fn is_innovative_class_alias(tag: &str) -> bool {
+    matches!(
+        tag.trim().to_ascii_lowercase().as_str(),
+        "ic" | "innovative" | "innovative car"
+    )
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum VirtualClutchInput {
@@ -875,6 +882,7 @@ impl Store {
             launcher_root,
             settings,
         };
+        store.migrate_innovative_class_tags()?;
         store.migrate_profile_wheels()?;
         store.migrate_class_profile_defaults()?;
         Ok(store)
@@ -2248,6 +2256,47 @@ impl Store {
             };
             profile.wheel_id = Some(wheel.id);
             self.save_profile_metadata(&profile)?;
+        }
+        Ok(())
+    }
+
+    fn migrate_innovative_class_tags(&mut self) -> Result<()> {
+        for mut profile in self.profiles()? {
+            if profile.workspace_id != LMU_WORKSPACE_ID {
+                continue;
+            }
+
+            let has_legacy_alias = profile
+                .custom_tags
+                .iter()
+                .chain(&profile.class_tags)
+                .any(|tag| is_innovative_class_alias(tag));
+            if !has_legacy_alias {
+                continue;
+            }
+            profile
+                .custom_tags
+                .retain(|tag| !is_innovative_class_alias(tag));
+            profile
+                .class_tags
+                .retain(|tag| !is_innovative_class_alias(tag));
+            profile.class_tags.push("IC".to_owned());
+            self.save_profile_metadata(&profile)?;
+        }
+
+        for default in &mut self.settings.class_profile_defaults {
+            if default.workspace_id == LMU_WORKSPACE_ID
+                && is_innovative_class_alias(&default.class_tag)
+            {
+                default.class_tag = "IC".to_owned();
+            }
+        }
+        for default in &mut self.settings.virtual_profile_defaults {
+            if let Some(class_tag) = &mut default.class_tag
+                && is_innovative_class_alias(class_tag)
+            {
+                *class_tag = "IC".to_owned();
+            }
         }
         Ok(())
     }
@@ -4891,6 +4940,40 @@ mod tests {
                 .iter()
                 .any(|workspace| workspace.id == AC_WORKSPACE_ID)
         );
+    }
+
+    #[test]
+    fn promotes_legacy_lmu_innovative_custom_tags_without_touching_other_workspaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("lmukit");
+        let mut store = Store::open_at(root.clone()).unwrap();
+
+        let mut lmu_profile = store.create_virtual_profile("Garage 56").unwrap();
+        lmu_profile.class_tags = vec!["GT3".into(), "ic".into()];
+        lmu_profile.custom_tags = vec!["Innovative".into(), "Night".into()];
+        store.save_profile_metadata(&lmu_profile).unwrap();
+
+        store.settings.active_workspace_id = AC_WORKSPACE_ID.into();
+        let mut ac_profile = store.create_virtual_profile("AC custom tag").unwrap();
+        ac_profile.custom_tags = vec!["Innovative Car".into()];
+        store.save_profile_metadata(&ac_profile).unwrap();
+
+        drop(store);
+        let migrated = Store::open_at(root).unwrap();
+        let profiles = migrated.profiles().unwrap();
+        let lmu_profile = profiles
+            .iter()
+            .find(|profile| profile.id == lmu_profile.id)
+            .unwrap();
+        assert_eq!(lmu_profile.class_tags, ["GT3", "IC"]);
+        assert_eq!(lmu_profile.custom_tags, ["Night"]);
+
+        let ac_profile = profiles
+            .iter()
+            .find(|profile| profile.id == ac_profile.id)
+            .unwrap();
+        assert_eq!(ac_profile.custom_tags, ["Innovative Car"]);
+        assert!(ac_profile.class_tags.is_empty());
     }
 
     #[test]

@@ -87,6 +87,8 @@ If LMU changes this format, update parser tests and verify against a current fil
 
 ## Storage model
 
+For LMU compatibility, existing custom tags named `IC`, `Innovative`, or `Innovative Car` migrate to the canonical `IC` class tag. Do not apply that migration to AC or generic workspaces, where the same text remains a user-owned custom tag.
+
 Each profile has a UUID directory containing:
 
 ```text
