@@ -6987,6 +6987,7 @@ pub fn run() {
             );
             show_main_window(app);
         }))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState(Mutex::new(store)))
         .manage(AudioState(audio::service()))
@@ -7018,15 +7019,41 @@ pub fn run() {
         })
         .setup(move |app| {
             #[cfg(target_os = "windows")]
+            let mut started_minimized = false;
+            #[cfg(target_os = "windows")]
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(error) = window_style::square_corners(&window) {
                     diagnostics::warn("window.square-corners.failed", error);
                 }
                 if start_minimized {
-                    let _ = window.hide();
+                    match window.hide() {
+                        Ok(()) => started_minimized = true,
+                        Err(error) => diagnostics::warn(
+                            "app.startup.hide-failed",
+                            format!("Could not start Pivot minimized: {error}"),
+                        ),
+                    }
                 }
             }
             setup_tray(app)?;
+            #[cfg(target_os = "windows")]
+            if started_minimized {
+                use tauri_plugin_notification::NotificationExt;
+                if let Err(error) = app
+                    .notification()
+                    .builder()
+                    .title("Pivot is running in the background")
+                    .body(
+                        "Pivot started in the notification area. Use the tray icon to show the window or manage remapping.",
+                    )
+                    .show()
+                {
+                    diagnostics::warn(
+                        "app.startup.notification-failed",
+                        format!("Could not show the minimized-start notification: {error}"),
+                    );
+                }
+            }
             #[cfg(target_os = "windows")]
             let restored_routing_host = {
                 let routing_state = app.state::<VirtualRoutingState>();
