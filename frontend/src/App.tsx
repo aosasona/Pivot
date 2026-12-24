@@ -1187,6 +1187,15 @@ export default function App() {
   const updateBusy =
     updater.state.phase === "downloading" ||
     updater.state.phase === "installing";
+  const visibleConfirmation =
+    exitConfirmation ??
+    updateConfirmation ??
+    interactionConfirmation.confirmation;
+  const visibleConfirmationBusy = exitConfirmation
+    ? busy
+    : updateConfirmation
+      ? updateBusy
+      : false;
 
   return (
     <div className="window-shell">
@@ -1484,12 +1493,8 @@ export default function App() {
         />
       )}
       <ConfirmDialog
-        confirmation={
-          exitConfirmation ??
-          updateConfirmation ??
-          interactionConfirmation.confirmation
-        }
-        busy={busy || updateBusy}
+        confirmation={visibleConfirmation}
+        busy={visibleConfirmationBusy}
         onClose={() => {
           setExitRequested(false);
           setUpdateInstallRequested(false);

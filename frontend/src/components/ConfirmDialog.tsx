@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useEffect } from "react";
 
 export type Confirmation = {
   title: string;
@@ -21,6 +22,17 @@ export function ConfirmDialog({
   busy: boolean;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    if (!confirmation || busy) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [busy, confirmation, onClose]);
+
   if (!confirmation) return null;
   return (
     <div
