@@ -6911,11 +6911,6 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-fn request_exit_confirmation(app: &tauri::AppHandle) {
-    show_main_window(app);
-    let _ = app.emit("request-exit-confirmation", ());
-}
-
 fn tray_tooltip(app: &tauri::AppHandle) -> String {
     let workspace = app
         .state::<AppState>()
@@ -7257,7 +7252,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 show_main_window(app);
                 let _ = app.emit("open-update-settings", ());
             }
-            "exit-lmukit" => request_exit_confirmation(app),
+            "exit-lmukit" => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
