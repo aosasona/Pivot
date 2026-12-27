@@ -935,75 +935,18 @@ export function SettingsPage(props: Props) {
 
       {activeSection === "launch" && isLmu && (
         <section className="settings-card">
-          <SettingsHeading
-            eyebrow="Launch setup"
-            title="LMU and companion apps"
-          >
-            Choose which helpers open in Desktop and VR, then generate one Steam
-            launch option for Pivot and the selected mode.
+          <SettingsHeading eyebrow="Game & apps" title="LMU launcher setup">
+            Build reusable launch presets, then configure the companion apps
+            those presets can start.
           </SettingsHeading>
-          <div className="launch-mode">
-            <button
-              className={mode === "desktop" ? "active" : ""}
-              onClick={() => void selectLaunchPreset("desktop")}
-            >
-              Desktop
-            </button>
-            <button
-              className={
-                mode === "vr" && vrRuntime === "openxr" ? "active" : ""
-              }
-              onClick={() => void selectLaunchPreset("openxr")}
-            >
-              OpenXR
-            </button>
-            <button
-              className={
-                mode === "vr" && vrRuntime === "steamvr" ? "active" : ""
-              }
-              onClick={() => void selectLaunchPreset("steamvr")}
-            >
-              SteamVR
-            </button>
-          </div>
-          <p className="launch-mode-explanation">
-            {mode === "desktop"
-              ? "Starts LMU on the desktop without +XR."
-              : vrRuntime === "steamvr"
-                ? "Starts SteamVR first, then launches LMU through its SteamVR +VR mode."
-                : "Launches LMU with +XR using your current Windows OpenXR runtime."}
-          </p>
-          {mode === "vr" && vrRuntime === "steamvr" && (
-            <div className="steamvr-setup">
-              <div>
-                <strong>
-                  {steamVrConfigured
-                    ? "SteamVR is configured"
-                    : "Choose SteamVR's launcher"}
-                </strong>
-                <small>
-                  {steamVrConfigured
-                    ? steamVrApp?.path
-                    : "Select vrstartup.exe. Pivot will start it before LMU and pass LMU its native +VR argument."}
-                </small>
-              </div>
-              <button
-                type="button"
-                className={steamVrConfigured ? "secondary" : "primary"}
-                onClick={() => void browseSteamVr()}
-              >
-                <FolderOpen />
-                {steamVrConfigured ? "Change" : "Choose vrstartup.exe"}
-              </button>
-            </div>
-          )}
           <div className="launch-presets-editor">
             <div className="launch-presets-heading">
               <div>
-                <strong>Launch presets</strong>
+                <span className="settings-section-kicker">Presets</span>
+                <strong>Choose what starts for each kind of session</strong>
                 <small>
-                  Pick a mode, suggested companion apps, and whether Pivot
-                  should arm live remapping before launch.
+                  Presets appear on Overview. Each one selects a display mode,
+                  companion apps, and optional live remapping.
                 </small>
               </div>
               <button
@@ -1120,6 +1063,35 @@ export function SettingsPage(props: Props) {
                 </article>
               ))}
             </div>
+          </div>
+          <div className="launch-settings-section-heading">
+            <div>
+              <span className="settings-section-kicker">Companion apps</span>
+              <strong>Configure each executable once</strong>
+              <small>
+                Presets above choose from this library. App switches control
+                where each companion may launch and whether it closes with LMU.
+              </small>
+            </div>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                setApps((current) => [
+                  ...current,
+                  {
+                    name: "Companion app",
+                    path: "",
+                    enabled: true,
+                    closeWithLmu: false,
+                    forceCloseWithLmu: false,
+                    launchModes: ["desktop", "vr"],
+                  },
+                ])
+              }
+            >
+              <PlusCircle /> Add app
+            </button>
           </div>
           <div className="companion-list">
             {apps.map((app, index) => {
@@ -1242,27 +1214,75 @@ export function SettingsPage(props: Props) {
               );
             })}
           </div>
-          <div className="settings-actions split-actions">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() =>
-                setApps((current) => [
-                  ...current,
-                  {
-                    name: "Companion app",
-                    path: "",
-                    enabled: true,
-                    closeWithLmu: false,
-                    forceCloseWithLmu: false,
-                    launchModes: ["desktop", "vr"],
-                  },
-                ])
-              }
-            >
-              <PlusCircle /> Add app
-            </button>
-            <div>
+          <div className="launch-steam-integration">
+            <div className="launch-settings-section-heading">
+              <div>
+                <span className="settings-section-kicker">
+                  Steam integration
+                </span>
+                <strong>Default mode for the Steam launch command</strong>
+                <small>
+                  This only controls launches started through LMU&apos;s Steam
+                  launch option. Overview uses the preset selected there.
+                </small>
+              </div>
+            </div>
+            <div className="launch-mode">
+              <button
+                className={mode === "desktop" ? "active" : ""}
+                onClick={() => void selectLaunchPreset("desktop")}
+              >
+                Desktop
+              </button>
+              <button
+                className={
+                  mode === "vr" && vrRuntime === "openxr" ? "active" : ""
+                }
+                onClick={() => void selectLaunchPreset("openxr")}
+              >
+                OpenXR
+              </button>
+              <button
+                className={
+                  mode === "vr" && vrRuntime === "steamvr" ? "active" : ""
+                }
+                onClick={() => void selectLaunchPreset("steamvr")}
+              >
+                SteamVR
+              </button>
+            </div>
+            <p className="launch-mode-explanation">
+              {mode === "desktop"
+                ? "Starts LMU on the desktop without +XR."
+                : vrRuntime === "steamvr"
+                  ? "Starts SteamVR first, then launches LMU through its SteamVR +VR mode."
+                  : "Launches LMU with +XR using your current Windows OpenXR runtime."}
+            </p>
+            {mode === "vr" && vrRuntime === "steamvr" && (
+              <div className="steamvr-setup">
+                <div>
+                  <strong>
+                    {steamVrConfigured
+                      ? "SteamVR is configured"
+                      : "Choose SteamVR's launcher"}
+                  </strong>
+                  <small>
+                    {steamVrConfigured
+                      ? steamVrApp?.path
+                      : "Select vrstartup.exe. Pivot will start it before LMU and pass LMU its native +VR argument."}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className={steamVrConfigured ? "secondary" : "primary"}
+                  onClick={() => void browseSteamVr()}
+                >
+                  <FolderOpen />
+                  {steamVrConfigured ? "Change" : "Choose vrstartup.exe"}
+                </button>
+              </div>
+            )}
+            <div className="settings-actions">
               <button
                 type="button"
                 className="primary"

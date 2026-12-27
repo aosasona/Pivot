@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Radio,
   RefreshCw,
+  Play,
   SlidersHorizontal,
   Sparkles,
   Upload,
@@ -15,6 +16,7 @@ import type { InputMode } from "../components/InputModeSwitch";
 import { WheelImage } from "../components/WheelImage";
 import type {
   AutoProfileSelectionStatus,
+  CompanionLaunchPreset,
   LmuCarContextStatus,
   Profile,
   VirtualRoutingStatus,
@@ -51,12 +53,19 @@ type Props = {
   routing: VirtualRoutingStatus;
   carContext: LmuCarContextStatus;
   autoProfileSelection: AutoProfileSelectionStatus;
+  launchPresets: CompanionLaunchPreset[];
+  selectedLaunchPresetId: string | null;
+  launchMode: "desktop" | "open_xr" | "steam_vr";
+  launchSessionActive: boolean;
   onNavigate: (page: "profiles" | "bindings" | "game") => void;
   onActivate: (profile: Profile) => void;
   onUpdate: (profile: Profile) => void;
   onDismissDirty: () => void;
   onSetAutoProfileSelection: (enabled: boolean) => void;
   onResumeAutoProfileSelection: () => void;
+  onLaunchPresetSelect: (presetId: string) => void;
+  onLaunchModeChange: (mode: "desktop" | "open_xr" | "steam_vr") => void;
+  onReviewLaunch: () => void;
 };
 
 export function OverviewPage({
@@ -71,12 +80,19 @@ export function OverviewPage({
   routing,
   carContext,
   autoProfileSelection,
+  launchPresets,
+  selectedLaunchPresetId,
+  launchMode,
+  launchSessionActive,
   onNavigate,
   onActivate,
   onUpdate,
   onDismissDirty,
   onSetAutoProfileSelection,
   onResumeAutoProfileSelection,
+  onLaunchPresetSelect,
+  onLaunchModeChange,
+  onReviewLaunch,
 }: Props) {
   const legacyMode = inputMode === "legacy";
   const hero = legacyMode ? (active ?? selected) : (selected ?? active);
@@ -106,6 +122,9 @@ export function OverviewPage({
       ? "Manual hold"
       : "Automatic";
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const selectedLaunchPreset = launchPresets.find(
+    (preset) => preset.id === selectedLaunchPresetId,
+  );
   return (
     <>
       <div className="overview-command-center">
@@ -218,6 +237,78 @@ export function OverviewPage({
               <strong>{routing.identity ?? "Not connected"}</strong>
             </span>
           </div>
+        </section>
+
+        <section className="overview-launcher-card">
+          <div className="overview-launcher-copy">
+            <span className="eyebrow">Race launcher</span>
+            <h3>
+              {launchSessionActive
+                ? "LMU session in progress"
+                : "Start Le Mans Ultimate"}
+            </h3>
+            <p>
+              {launchSessionActive
+                ? "Open the session view for elapsed time, started apps, and cleanup status."
+                : "Choose what this session needs, review it, then launch LMU and its companion apps together."}
+            </p>
+          </div>
+          {!launchSessionActive && (
+            <div className="overview-launcher-fields">
+              <label>
+                <span>Preset</span>
+                <select
+                  value={selectedLaunchPresetId ?? ""}
+                  onChange={(event) => onLaunchPresetSelect(event.target.value)}
+                >
+                  <option value="">Custom</option>
+                  {launchPresets.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  {selectedLaunchPreset
+                    ? `${selectedLaunchPreset.companionApps.length} apps · ${selectedLaunchPreset.autoEnableRemapping ? "starts remapping" : "keeps remapping unchanged"}`
+                    : "Uses the mode below without a preset app list"}
+                </small>
+              </label>
+              <div className="overview-launch-mode">
+                <span>Display mode</span>
+                <div>
+                  {(["desktop", "open_xr", "steam_vr"] as const).map((mode) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      className={launchMode === mode ? "active" : ""}
+                      onClick={() => onLaunchModeChange(mode)}
+                    >
+                      {mode === "open_xr"
+                        ? "OpenXR"
+                        : mode === "steam_vr"
+                          ? "SteamVR"
+                          : "Desktop"}
+                    </button>
+                  ))}
+                </div>
+                <small>
+                  {launchMode === "open_xr"
+                    ? "Native OpenXR using +XR"
+                    : launchMode === "steam_vr"
+                      ? "SteamVR using +VR"
+                      : "Standard desktop launch"}
+                </small>
+              </div>
+            </div>
+          )}
+          <button
+            className="primary overview-launch-button"
+            onClick={onReviewLaunch}
+          >
+            <Play fill="currentColor" />
+            {launchSessionActive ? "View session" : "Review and launch"}
+          </button>
         </section>
 
         <div className="overview-middle-grid">

@@ -1382,14 +1382,6 @@ export default function App() {
         lmuSessionActive={
           lmuSession.phase === "starting" || lmuSession.phase === "running"
         }
-        lmuLaunchPresets={snapshot.companionLaunchPresets}
-        selectedLmuLaunchPresetId={selectedLmuLaunchPresetId}
-        onLmuLaunchPresetSelect={selectLmuLaunchPreset}
-        lmuLaunchPreset={lmuLaunchPreset}
-        onLmuLaunchPresetChange={(preset) => {
-          setLmuLaunchPreset(preset);
-          setSelectedLmuLaunchPresetId(null);
-        }}
         onLaunchLmu={() => void reviewLmuLaunch()}
       />
       {lmuLaunchDialogOpen && (
@@ -1490,8 +1482,21 @@ export default function App() {
                     routing={routing}
                     carContext={carContext}
                     autoProfileSelection={autoProfileSelection}
+                    launchPresets={snapshot.companionLaunchPresets}
+                    selectedLaunchPresetId={selectedLmuLaunchPresetId}
+                    launchMode={lmuLaunchPreset}
+                    launchSessionActive={
+                      lmuSession.phase === "starting" ||
+                      lmuSession.phase === "running"
+                    }
                     onSetAutoProfileSelection={changeAutoProfileSelection}
                     onResumeAutoProfileSelection={resumeAutoProfileSelection}
+                    onLaunchPresetSelect={selectLmuLaunchPreset}
+                    onLaunchModeChange={(mode) => {
+                      setLmuLaunchPreset(mode);
+                      setSelectedLmuLaunchPresetId(null);
+                    }}
+                    onReviewLaunch={() => void reviewLmuLaunch()}
                     onDismissDirty={() =>
                       setDismissedDirtyProfileId(active?.id ?? null)
                     }
