@@ -684,6 +684,12 @@ pub struct LmuSessionSummary {
     pub profile_name: Option<String>,
     pub companions: Vec<String>,
     pub cleanup_results: Vec<String>,
+    #[serde(default)]
+    pub routing_profile_name: Option<String>,
+    #[serde(default)]
+    pub routed_event_count: u64,
+    #[serde(default)]
+    pub routing_warnings: Vec<String>,
 }
 
 impl CompanionApp {
@@ -6839,6 +6845,9 @@ mod tests {
                     profile_name: Some("GT3".into()),
                     companions: vec!["FFBHUB".into()],
                     cleanup_results: vec!["FFBHUB: closed".into()],
+                    routing_profile_name: Some("GT3".into()),
+                    routed_event_count: index,
+                    routing_warnings: Vec::new(),
                 })
                 .unwrap();
         }
@@ -6847,6 +6856,24 @@ mod tests {
         assert_eq!(history.len(), 20);
         assert_eq!(history[0].preset_name, "Session 21");
         assert_eq!(history[19].preset_name, "Session 2");
+    }
+
+    #[test]
+    fn older_lmu_session_summaries_load_without_routing_diagnostics() {
+        let summary: LmuSessionSummary = serde_json::from_value(serde_json::json!({
+            "endedAtMs": 42,
+            "durationSeconds": 90,
+            "presetName": "Race",
+            "launchMode": "desktop",
+            "profileName": "LMGT3",
+            "companions": ["FFBHUB"],
+            "cleanupResults": []
+        }))
+        .unwrap();
+
+        assert_eq!(summary.routing_profile_name, None);
+        assert_eq!(summary.routed_event_count, 0);
+        assert!(summary.routing_warnings.is_empty());
     }
 
     #[test]

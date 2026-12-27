@@ -1496,6 +1496,7 @@ fn launch_lmu(
     preset_name: Option<String>,
     profile_name: Option<String>,
     state: State<'_, AppState>,
+    routing_state: State<'_, VirtualRoutingState>,
     session_state: State<'_, LmuLaunchSessionState>,
     app: tauri::AppHandle,
 ) -> Result<LmuLaunchResult, String> {
@@ -1511,6 +1512,11 @@ fn launch_lmu(
 
     #[cfg(target_os = "windows")]
     {
+        let routing_at_start = routing_state
+            .status
+            .lock()
+            .map_err(|error| error.to_string())?
+            .clone();
         let mut close_after_lmu = Vec::new();
         let mut launched_companions = Vec::new();
         for companion in &plan.companion_apps {
@@ -1585,6 +1591,7 @@ fn launch_lmu(
             profile_name,
             launched_companions.clone(),
             started_at_ms,
+            routing_at_start,
         );
         Ok(LmuLaunchResult {
             launched_companions,
@@ -1599,6 +1606,7 @@ fn launch_lmu(
             preset_name,
             profile_name,
             session_state,
+            routing_state,
             app,
         );
         Err("Launching Le Mans Ultimate is available only on Windows.".to_owned())
@@ -1615,6 +1623,7 @@ fn monitor_lmu_exit(
     profile_name: Option<String>,
     companions: Vec<String>,
     started_at_ms: u64,
+    routing_at_start: VirtualRoutingStatus,
 ) {
     std::thread::spawn(move || {
         let mut observed_lmu = false;
@@ -1692,6 +1701,19 @@ fn monitor_lmu_exit(
             }
         }
         let ended_at_ms = now_ms();
+        let routing_at_end = app
+            .state::<VirtualRoutingState>()
+            .status
+            .lock()
+            .map(|status| status.clone())
+            .unwrap_or_default();
+        let mut routing_warnings = Vec::new();
+        if routing_at_start.active && !routing_at_end.active {
+            routing_warnings.push("Live remapping stopped before LMU exited.".to_owned());
+        }
+        if let Some(error) = routing_at_end.error.clone() {
+            routing_warnings.push(format!("Routing reported an error: {error}"));
+        }
         let summary = LmuSessionSummary {
             ended_at_ms,
             duration_seconds: ended_at_ms.saturating_sub(started_at_ms) / 1_000,
@@ -1700,6 +1722,11 @@ fn monitor_lmu_exit(
             profile_name,
             companions,
             cleanup_results: cleanup_results.clone(),
+            routing_profile_name: routing_at_start.profile_name,
+            routed_event_count: routing_at_end
+                .routed_event_count
+                .saturating_sub(routing_at_start.routed_event_count),
+            routing_warnings,
         };
         if let Ok(store) = app.state::<AppState>().0.lock()
             && let Err(error) = store.append_lmu_session_summary(summary.clone())
