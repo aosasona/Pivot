@@ -115,6 +115,9 @@ export type LmuSessionSummary = {
   profileName: string | null;
   companions: string[];
   cleanupResults: string[];
+  routingProfileName: string | null;
+  routedEventCount: number;
+  routingWarnings: string[];
 };
 export type LmuLaunchSessionStatus = {
   phase: "" | "starting" | "running" | "finished" | "failed";

@@ -96,6 +96,10 @@ export default function App() {
   const [lmuLaunchDialogOpen, setLmuLaunchDialogOpen] = useState(false);
   const [lmuLaunchPreflight, setLmuLaunchPreflight] =
     useState<LmuLaunchPreflight | null>(null);
+  const [lmuVirtualHealth, setLmuVirtualHealth] =
+    useState<StartupHealth | null>(null);
+  const [lmuProfileReadiness, setLmuProfileReadiness] =
+    useState<VirtualProfileReadiness | null>(null);
   const [lmuSession, setLmuSession] = useState<LmuLaunchSessionStatus>({
     phase: "",
     presetName: null,
@@ -652,21 +656,34 @@ export default function App() {
   const reviewLmuLaunch = async () => {
     setLmuLaunchDialogOpen(true);
     setLmuLaunchPreflight(null);
+    setLmuVirtualHealth(null);
+    setLmuProfileReadiness(null);
     try {
       const selectedPreset = snapshot.companionLaunchPresets.find(
         (preset) => preset.id === selectedLmuLaunchPresetId,
       );
-      const [preflight, session, history] = await Promise.all([
-        invoke<LmuLaunchPreflight>("lmu_launch_preflight", {
-          preset: lmuLaunchPreset,
-          companionApps: selectedPreset?.companionApps ?? null,
-        }),
-        invoke<LmuLaunchSessionStatus>("lmu_launch_session_status"),
-        invoke<LmuSessionSummary[]>("lmu_session_history"),
-      ]);
+      const [preflight, session, history, virtualHealth, profileReadiness] =
+        await Promise.all([
+          invoke<LmuLaunchPreflight>("lmu_launch_preflight", {
+            preset: lmuLaunchPreset,
+            companionApps: selectedPreset?.companionApps ?? null,
+          }),
+          invoke<LmuLaunchSessionStatus>("lmu_launch_session_status"),
+          invoke<LmuSessionSummary[]>("lmu_session_history"),
+          snapshot.inputMode === "virtual"
+            ? invoke<StartupHealth>("startup_health")
+            : Promise.resolve(null),
+          snapshot.inputMode === "virtual" && selected && !routing.active
+            ? invoke<VirtualProfileReadiness>("virtual_profile_readiness", {
+                profileId: selected.id,
+              })
+            : Promise.resolve(null),
+        ]);
       setLmuLaunchPreflight(preflight);
       setLmuSession(session);
       setLmuSessionHistory(history);
+      setLmuVirtualHealth(virtualHealth);
+      setLmuProfileReadiness(profileReadiness);
     } catch (error) {
       setNotice(String(error));
     }
@@ -1400,6 +1417,8 @@ export default function App() {
             )?.autoEnableRemapping,
           )}
           preflight={lmuLaunchPreflight}
+          virtualHealth={lmuVirtualHealth}
+          profileReadiness={lmuProfileReadiness}
           session={lmuSession}
           history={lmuSessionHistory}
           busy={busy}

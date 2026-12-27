@@ -4,6 +4,8 @@ import type {
   LmuLaunchPreflight,
   LmuLaunchSessionStatus,
   LmuSessionSummary,
+  StartupHealth,
+  VirtualProfileReadiness,
 } from "../models";
 
 export function LmuLaunchDialog({
@@ -13,6 +15,8 @@ export function LmuLaunchDialog({
   remappingActive,
   autoEnableRemapping,
   preflight,
+  virtualHealth,
+  profileReadiness,
   session,
   history,
   busy,
@@ -25,6 +29,8 @@ export function LmuLaunchDialog({
   remappingActive: boolean;
   autoEnableRemapping: boolean;
   preflight: LmuLaunchPreflight | null;
+  virtualHealth: StartupHealth | null;
+  profileReadiness: VirtualProfileReadiness | null;
   session: LmuLaunchSessionStatus;
   history: LmuSessionSummary[];
   busy: boolean;
@@ -59,7 +65,9 @@ export function LmuLaunchDialog({
           <X />
         </button>
         <header>
-          <span className="eyebrow">LMU launcher</span>
+          <span className="eyebrow">
+            {active ? "LMU launcher" : "Race Ready check"}
+          </span>
           <h2 id="lmu-launch-title">
             {active ? "Session in progress" : `Ready for ${presetName}`}
           </h2>
@@ -98,6 +106,28 @@ export function LmuLaunchDialog({
         ) : (
           <>
             <div className="lmu-preflight-grid">
+              {virtualHealth && (
+                <PreflightLine
+                  ready={virtualHealth.level === "ready"}
+                  label="Virtual controller"
+                  detail={virtualHealth.title}
+                />
+              )}
+              <PreflightLine
+                ready={Boolean(profileName)}
+                label="Selected profile"
+                detail={profileName ?? "Choose a profile before launching"}
+              />
+              {profileReadiness && (
+                <PreflightLine
+                  ready={profileReadiness.warnings.length === 0}
+                  label="Profile controls"
+                  detail={
+                    profileReadiness.warnings[0] ??
+                    `${profileReadiness.mappingCount} button mappings · ${profileReadiness.encoderCount} encoders · all devices detected`
+                  }
+                />
+              )}
               <PreflightLine
                 ready={Boolean(preflight?.launcherReady)}
                 label="LMU protected launcher"
@@ -150,18 +180,59 @@ export function LmuLaunchDialog({
                 cannot be launched.
               </div>
             )}
+            {virtualHealth?.level === "error" && (
+              <div className="lmu-launch-warning">
+                <AlertTriangle /> {virtualHealth.message}
+              </div>
+            )}
           </>
         )}
 
         {!active && lastSummary && (
           <section className="lmu-last-session">
-            <strong>Last session</strong>
-            <span>
-              {lastSummary.presetName} ·{" "}
-              {formatDuration(lastSummary.durationSeconds)}
-            </span>
-            {lastSummary.cleanupResults.length > 0 && (
-              <small>{lastSummary.cleanupResults.join(" · ")}</small>
+            <div className="lmu-last-session-heading">
+              <div>
+                <span className="eyebrow">Post-session diagnostics</span>
+                <strong>Last LMU session</strong>
+              </div>
+              <span>
+                {lastSummary.presetName} ·{" "}
+                {formatDuration(lastSummary.durationSeconds)}
+              </span>
+            </div>
+            <dl>
+              <div>
+                <dt>Profile</dt>
+                <dd>
+                  {lastSummary.routingProfileName ??
+                    lastSummary.profileName ??
+                    "No routed profile"}
+                </dd>
+              </div>
+              <div>
+                <dt>Inputs routed</dt>
+                <dd>{lastSummary.routedEventCount.toLocaleString()}</dd>
+              </div>
+              <div>
+                <dt>Companions</dt>
+                <dd>{lastSummary.companions.join(", ") || "None"}</dd>
+              </div>
+              <div>
+                <dt>Cleanup</dt>
+                <dd>
+                  {lastSummary.cleanupResults.join(" · ") ||
+                    "No managed apps to close"}
+                </dd>
+              </div>
+            </dl>
+            {lastSummary.routingWarnings.length > 0 ? (
+              <div className="lmu-session-diagnostic-warning">
+                <AlertTriangle /> {lastSummary.routingWarnings.join(" ")}
+              </div>
+            ) : (
+              <div className="lmu-session-diagnostic-ok">
+                <Check /> No routing interruption was detected.
+              </div>
             )}
           </section>
         )}

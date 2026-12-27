@@ -7,6 +7,7 @@ import {
   Mic2,
   Play,
   Search,
+  TableProperties,
   Upload,
 } from "lucide-react";
 import { useState } from "react";
@@ -20,6 +21,7 @@ import {
   type ProfileInputSection,
 } from "../components/ProfileVirtualMappings";
 import { WheelImage } from "../components/WheelImage";
+import { MappingCoverageDialog } from "../components/MappingCoverageDialog";
 import { SearchSelect } from "../components/SearchSelect";
 import { DEFAULT_LMU_CLASS_TAGS, displayClassTag } from "../lib/classTags";
 import type {
@@ -155,6 +157,7 @@ export function ProfilesPage(props: Props) {
   const [captureName, setCaptureName] = useState("");
   const [wheelFilter, setWheelFilter] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string | null>(null);
+  const [coverageOpen, setCoverageOpen] = useState(false);
   const wheelOptions = Array.from(
     new Set(
       profiles
@@ -240,6 +243,13 @@ export function ProfilesPage(props: Props) {
           </div>
           <button className="secondary compact" onClick={onReveal}>
             <FolderOpen /> Folder
+          </button>
+          <button
+            className="secondary compact"
+            disabled={!profiles.length}
+            onClick={() => setCoverageOpen(true)}
+          >
+            <TableProperties /> Compare mappings
           </button>
           {isLmu && (
             <label className="primary compact image-picker">
@@ -670,6 +680,12 @@ export function ProfilesPage(props: Props) {
         busy={busy}
         onClose={() => setConfirmation(null)}
       />
+      {coverageOpen && (
+        <MappingCoverageDialog
+          profiles={profiles}
+          onClose={() => setCoverageOpen(false)}
+        />
+      )}
     </section>
   );
 }
