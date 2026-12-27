@@ -1047,6 +1047,18 @@ export function SettingsPage(props: Props) {
                     >
                       VR
                     </button>
+                    <label className="companion-close-with-lmu">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(app.closeWithLmu)}
+                        onChange={(event) =>
+                          updateApp(index, {
+                            closeWithLmu: event.target.checked,
+                          })
+                        }
+                      />
+                      <span>Close when LMU exits</span>
+                    </label>
                     {app.name.trim().toLowerCase() === "steamvr" && (
                       <small>Choose SteamVR&apos;s vrstartup.exe.</small>
                     )}
@@ -1072,6 +1084,7 @@ export function SettingsPage(props: Props) {
                     name: "Companion app",
                     path: "",
                     enabled: true,
+                    closeWithLmu: false,
                     launchModes: ["desktop", "vr"],
                   },
                 ])

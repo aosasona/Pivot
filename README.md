@@ -214,7 +214,7 @@ Saving preserves unknown JSON data and creates a recovery backup first. Pivot wa
 
 Use the compact launcher in Pivot's title bar to choose **Desktop**, **OpenXR**, or **SteamVR**, then select **Launch LMU**. Pivot starts LMU through its installed `start_protected_game.exe`: Desktop uses no VR argument, OpenXR uses `+XR`, and SteamVR uses `+VR`. Enabled companion apps assigned to that mode start first, without opening another copy when their executable is already running. The launcher is available while the Le Mans Ultimate workspace is active.
 
-Open **Settings → LMU and companion apps** to configure those helpers. SteamVR can optionally start its configured `vrstartup.exe` before LMU. Use each helper's **Desktop** and **VR** buttons to choose which mode starts it. Paths, launch mode, and companion-app changes save automatically.
+Open **Settings → LMU and companion apps** to configure those helpers. SteamVR can optionally start its configured `vrstartup.exe` before LMU. Use each helper's **Desktop** and **VR** buttons to choose which mode starts it. Enable **Close when LMU exits** for a helper that should be cleaned up after the session. Pivot closes only helpers that it started for that launch; an app that was already running is left alone. Paths, launch mode, cleanup choices, and companion-app changes save automatically.
 
 **Copy Steam launch option** creates Pivot's launcher and copies the command. Paste it into:
 

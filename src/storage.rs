@@ -621,7 +621,13 @@ impl LmuLaunchPreset {
 pub struct LmuLaunchPlan {
     pub launcher: PathBuf,
     pub argument: Option<&'static str>,
-    pub companion_apps: Vec<PathBuf>,
+    pub companion_apps: Vec<LmuCompanionLaunch>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LmuCompanionLaunch {
+    pub path: PathBuf,
+    pub close_with_lmu: bool,
 }
 
 fn default_companion_launch_modes() -> Vec<LaunchMode> {
@@ -633,6 +639,10 @@ pub struct CompanionApp {
     pub name: String,
     pub path: PathBuf,
     pub enabled: bool,
+    /// Close this helper after LMU exits, but only when Pivot started it for
+    /// that session. Existing settings remain safely opted out.
+    #[serde(default, rename = "closeWithLmu", alias = "close_with_lmu")]
+    pub close_with_lmu: bool,
     /// The launch modes in which this helper should start with LMU. Existing
     /// settings predate this field, so they continue to launch in both modes.
     #[serde(
@@ -804,24 +814,28 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             name: "LMUFFB".into(),
             path: PathBuf::new(),
             enabled: true,
+            close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
             name: "Crew Chief".into(),
             path: PathBuf::new(),
             enabled: false,
+            close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
             name: "RaceLab".into(),
             path: PathBuf::new(),
             enabled: false,
+            close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
             name: "SteamVR".into(),
             path: PathBuf::new(),
             enabled: false,
+            close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         },
     ]
@@ -836,6 +850,7 @@ fn ensure_builtin_companion_apps(apps: &mut Vec<CompanionApp>) {
             name: "SteamVR".into(),
             path: PathBuf::new(),
             enabled: false,
+            close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         });
     }
@@ -1726,7 +1741,10 @@ impl Store {
             argument: preset.argument(),
             companion_apps: selected
                 .into_iter()
-                .map(|(_, app)| app.path.clone())
+                .map(|(_, app)| LmuCompanionLaunch {
+                    path: app.path.clone(),
+                    close_with_lmu: app.close_with_lmu,
+                })
                 .collect(),
         })
     }
@@ -1791,12 +1809,13 @@ impl Store {
              )\r\n\
              if errorlevel 1 start \"\" /D \"{pivot_working_dir}\" \"{pivot}\"\r\n"
         );
-        for app in self
+        let selected_apps = self
             .settings
             .companion_apps
             .iter()
             .filter(|app| app.launches_in(self.settings.lmu_launch_mode))
-        {
+            .collect::<Vec<_>>();
+        for (index, app) in selected_apps.iter().enumerate() {
             let executable = app
                 .path
                 .file_name()
@@ -1808,19 +1827,68 @@ impl Store {
                     .parent()
                     .context("a companion app has no parent directory")?,
             );
+            if app.close_with_lmu {
+                script.push_str(&format!("set \"PIVOT_STARTED_{index}=\"\r\n"));
+            }
             script.push_str(&format!(
                 "tasklist /FI \"IMAGENAME eq {executable}\" 2>NUL | find /I \"{executable}\" >NUL\r\n\
-                 if errorlevel 1 start \"\" /D \"{working_dir}\" \"{path}\"\r\n"
+                 if errorlevel 1 (\r\n\
+                   start \"\" /D \"{working_dir}\" \"{path}\"\r\n{}\
+                 )\r\n",
+                if app.close_with_lmu {
+                    format!("  set \"PIVOT_STARTED_{index}=1\"\r\n")
+                } else {
+                    String::new()
+                }
             ));
         }
         let steam_vr_enabled = self.settings.companion_apps.iter().any(|app| {
             app.launches_in(LaunchMode::Vr) && app.name.trim().eq_ignore_ascii_case("SteamVR")
         });
-        script.push_str(match self.settings.lmu_launch_mode {
-            LaunchMode::Desktop => "%*\r\n",
-            LaunchMode::Vr if steam_vr_enabled => "%* +VR\r\n",
-            LaunchMode::Vr => "%* +XR\r\n",
+        let close_helpers = selected_apps.iter().any(|app| app.close_with_lmu);
+        script.push_str(match (self.settings.lmu_launch_mode, close_helpers) {
+            (LaunchMode::Desktop, false) => "%*\r\n",
+            (LaunchMode::Desktop, true) => "start \"\" %*\r\n",
+            (LaunchMode::Vr, false) if steam_vr_enabled => "%* +VR\r\n",
+            (LaunchMode::Vr, true) if steam_vr_enabled => "start \"\" %* +VR\r\n",
+            (LaunchMode::Vr, false) => "%* +XR\r\n",
+            (LaunchMode::Vr, true) => "start \"\" %* +XR\r\n",
         });
+        if close_helpers {
+            script.push_str(
+                "set /A PIVOT_LMU_WAIT=0\r\n\
+                 :PIVOT_WAIT_FOR_LMU_START\r\n\
+                 tasklist /FI \"IMAGENAME eq Le Mans Ultimate.exe\" 2>NUL | find /I \"Le Mans Ultimate.exe\" >NUL\r\n\
+                 if not errorlevel 1 goto PIVOT_WAIT_FOR_LMU_EXIT\r\n\
+                 set /A PIVOT_LMU_WAIT+=1\r\n\
+                 if %PIVOT_LMU_WAIT% GEQ 120 goto PIVOT_LAUNCHER_END\r\n\
+                 timeout /T 1 /NOBREAK >NUL\r\n\
+                 goto PIVOT_WAIT_FOR_LMU_START\r\n\
+                 :PIVOT_WAIT_FOR_LMU_EXIT\r\n\
+                 set /A PIVOT_LMU_MISSING=0\r\n\
+                 :PIVOT_CHECK_LMU_EXIT\r\n\
+                 timeout /T 1 /NOBREAK >NUL\r\n\
+                 tasklist /FI \"IMAGENAME eq Le Mans Ultimate.exe\" 2>NUL | find /I \"Le Mans Ultimate.exe\" >NUL\r\n\
+                 if not errorlevel 1 set /A PIVOT_LMU_MISSING=0\r\n\
+                 if not errorlevel 1 goto PIVOT_CHECK_LMU_EXIT\r\n\
+                 set /A PIVOT_LMU_MISSING+=1\r\n\
+                 if %PIVOT_LMU_MISSING% LSS 3 goto PIVOT_CHECK_LMU_EXIT\r\n",
+            );
+            for (index, app) in selected_apps.iter().enumerate() {
+                if !app.close_with_lmu {
+                    continue;
+                }
+                let executable = app
+                    .path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .context("a companion app has no usable executable name")?;
+                script.push_str(&format!(
+                    "if defined PIVOT_STARTED_{index} taskkill /IM \"{executable}\" /T >NUL 2>&1\r\n"
+                ));
+            }
+            script.push_str(":PIVOT_LAUNCHER_END\r\n");
+        }
         let launcher_parent = launcher
             .parent()
             .context("the companion launcher has no parent directory")?;
@@ -5132,10 +5200,12 @@ mod tests {
             name: "SteamVR".into(),
             path: PathBuf::new(),
             enabled: false,
+            close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         };
         let value = serde_json::to_value(&app).unwrap();
         assert_eq!(value["launchModes"], serde_json::json!(["vr"]));
+        assert_eq!(value["closeWithLmu"], serde_json::json!(false));
         assert!(value.get("launch_modes").is_none());
 
         let legacy: CompanionApp = serde_json::from_value(serde_json::json!({
@@ -5146,6 +5216,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(legacy.launch_modes, vec![LaunchMode::Vr]);
+        assert!(!legacy.close_with_lmu);
     }
 
     #[test]
@@ -6330,12 +6401,14 @@ mod tests {
                 name: "Desktop helper".into(),
                 path: desktop,
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: vec![LaunchMode::Desktop],
             },
             CompanionApp {
                 name: "SteamVR".into(),
                 path: steamvr,
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: vec![LaunchMode::Vr],
             },
         ];
@@ -6353,6 +6426,30 @@ mod tests {
         assert!(!vr_script.contains("DesktopHelper.exe"));
         assert!(vr_script.contains("vrstartup.exe"));
         assert!(vr_script.ends_with("%* +VR\r\n"));
+    }
+
+    #[test]
+    fn generated_launcher_closes_only_helpers_it_started() {
+        let temp = tempfile::tempdir().unwrap();
+        let pivot = temp.path().join("Pivot.exe");
+        let helper = temp.path().join("RaceLab.exe");
+        fs::write(&pivot, []).unwrap();
+        fs::write(&helper, []).unwrap();
+        let mut store = Store::open_at(temp.path().join("data")).unwrap();
+        store.settings.companion_apps = vec![CompanionApp {
+            name: "RaceLab".into(),
+            path: helper,
+            enabled: true,
+            close_with_lmu: true,
+            launch_modes: default_companion_launch_modes(),
+        }];
+
+        store.companion_launch_option(&pivot).unwrap();
+        let script = fs::read_to_string(store.root.join("launch-lmu-with-companions.cmd")).unwrap();
+
+        assert!(script.contains("set \"PIVOT_STARTED_0=1\""));
+        assert!(script.contains(":PIVOT_WAIT_FOR_LMU_START"));
+        assert!(script.contains("if defined PIVOT_STARTED_0 taskkill /IM \"RaceLab.exe\" /T"));
     }
 
     #[test]
@@ -6374,12 +6471,14 @@ mod tests {
                 name: "RaceLab".into(),
                 path: helper.clone(),
                 enabled: true,
+                close_with_lmu: true,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
                 name: "SteamVR".into(),
                 path: steam_vr.clone(),
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: vec![LaunchMode::Vr],
             },
         ];
@@ -6387,15 +6486,39 @@ mod tests {
         let desktop = store.lmu_launch_plan(LmuLaunchPreset::Desktop).unwrap();
         assert_eq!(desktop.launcher, launcher);
         assert_eq!(desktop.argument, None);
-        assert_eq!(desktop.companion_apps, vec![helper.clone()]);
+        assert_eq!(
+            desktop.companion_apps,
+            vec![LmuCompanionLaunch {
+                path: helper.clone(),
+                close_with_lmu: true,
+            }]
+        );
 
         let open_xr = store.lmu_launch_plan(LmuLaunchPreset::OpenXr).unwrap();
         assert_eq!(open_xr.argument, Some("+XR"));
-        assert_eq!(open_xr.companion_apps, vec![helper.clone()]);
+        assert_eq!(
+            open_xr.companion_apps,
+            vec![LmuCompanionLaunch {
+                path: helper.clone(),
+                close_with_lmu: true,
+            }]
+        );
 
         let steam_vr_plan = store.lmu_launch_plan(LmuLaunchPreset::SteamVr).unwrap();
         assert_eq!(steam_vr_plan.argument, Some("+VR"));
-        assert_eq!(steam_vr_plan.companion_apps, vec![helper, steam_vr]);
+        assert_eq!(
+            steam_vr_plan.companion_apps,
+            vec![
+                LmuCompanionLaunch {
+                    path: helper,
+                    close_with_lmu: true,
+                },
+                LmuCompanionLaunch {
+                    path: steam_vr,
+                    close_with_lmu: false,
+                },
+            ]
+        );
     }
 
     #[test]
@@ -6404,6 +6527,7 @@ mod tests {
             name: "SteamVR".into(),
             path: PathBuf::new(),
             enabled: true,
+            close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         }];
 
@@ -6426,6 +6550,7 @@ mod tests {
             name: "RaceLab".into(),
             path: helper,
             enabled: true,
+            close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         }];
         store.settings.lmu_launch_mode = LaunchMode::Vr;
@@ -6837,6 +6962,7 @@ mod tests {
             name: "Crew Chief".into(),
             path: crew_chief,
             enabled: false,
+            close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         }];
 
@@ -6857,30 +6983,35 @@ mod tests {
                 name: " ".into(),
                 path: PathBuf::new(),
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
                 name: "RaceLab".into(),
                 path: valid.clone(),
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
                 name: "RaceLab duplicate".into(),
                 path: valid,
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
                 name: "Helper".into(),
                 path: wrong_type,
                 enabled: true,
+                close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
                 name: "Disabled draft".into(),
                 path: temp.path().join("missing.exe"),
                 enabled: false,
+                close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
         ];
@@ -6911,6 +7042,7 @@ mod tests {
             name: "LMUFFB".into(),
             path: temp.path().join("missing.exe"),
             enabled: true,
+            close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         }];
 

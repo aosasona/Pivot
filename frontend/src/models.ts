@@ -84,6 +84,7 @@ export type CompanionApp = {
   name: string;
   path: string;
   enabled: boolean;
+  closeWithLmu?: boolean;
   launchModes: Array<"desktop" | "vr">;
 };
 export type VirtualBindingDevice = {

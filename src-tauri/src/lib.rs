@@ -1373,26 +1373,32 @@ fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(),
 
     #[cfg(target_os = "windows")]
     {
+        let mut close_after_lmu = Vec::new();
         for companion in &plan.companion_apps {
             let executable_name = companion
+                .path
                 .file_name()
                 .and_then(|name| name.to_str())
-                .ok_or_else(|| format!("{} has no executable name.", companion.display()))?;
+                .ok_or_else(|| format!("{} has no executable name.", companion.path.display()))?;
             if lmu_process::named_process_running(executable_name)? {
                 continue;
             }
             let working_directory = companion
+                .path
                 .parent()
-                .ok_or_else(|| format!("{} has no parent directory.", companion.display()))?;
-            std::process::Command::new(companion)
+                .ok_or_else(|| format!("{} has no parent directory.", companion.path.display()))?;
+            std::process::Command::new(&companion.path)
                 .current_dir(working_directory)
                 .spawn()
                 .map_err(|error| {
                     format!(
                         "Could not start companion app {}: {error}",
-                        companion.display()
+                        companion.path.display()
                     )
                 })?;
+            if companion.close_with_lmu {
+                close_after_lmu.push(executable_name.to_owned());
+            }
         }
         let working_directory = plan
             .launcher
@@ -1410,6 +1416,7 @@ fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(),
             "launcher.lmu.started",
             format!("Started LMU with preset {preset:?}"),
         );
+        monitor_lmu_exit(close_after_lmu);
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
@@ -1417,6 +1424,72 @@ fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(),
         let _ = plan;
         Err("Launching Le Mans Ultimate is available only on Windows.".to_owned())
     }
+}
+
+#[cfg(target_os = "windows")]
+fn monitor_lmu_exit(executables: Vec<String>) {
+    if executables.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let mut observed_lmu = false;
+        for _ in 0..120 {
+            match lmu_process::running_process() {
+                Ok(Some(_)) => {
+                    observed_lmu = true;
+                    break;
+                }
+                Ok(None) => std::thread::sleep(std::time::Duration::from_secs(1)),
+                Err(error) => {
+                    diagnostics::warn("launcher.lmu.monitor-failed", error);
+                    return;
+                }
+            }
+        }
+        if !observed_lmu {
+            diagnostics::warn(
+                "launcher.lmu.not-observed",
+                "LMU did not start within two minutes; companion apps were left open",
+            );
+            return;
+        }
+        let mut consecutive_missing = 0;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            match lmu_process::running_process() {
+                Ok(Some(_)) => consecutive_missing = 0,
+                Ok(None) => {
+                    consecutive_missing += 1;
+                    if consecutive_missing >= 3 {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    diagnostics::warn("launcher.lmu.monitor-failed", error);
+                    return;
+                }
+            }
+        }
+        for executable in executables {
+            match std::process::Command::new("taskkill.exe")
+                .args(["/IM", &executable, "/T"])
+                .status()
+            {
+                Ok(status) if status.success() => diagnostics::info(
+                    "launcher.companion.closed",
+                    format!("Closed {executable} after LMU exited"),
+                ),
+                Ok(status) => diagnostics::warn(
+                    "launcher.companion.close-failed",
+                    format!("Could not close {executable}; taskkill exited with {status}"),
+                ),
+                Err(error) => diagnostics::warn(
+                    "launcher.companion.close-failed",
+                    format!("Could not close {executable}: {error}"),
+                ),
+            }
+        }
+    });
 }
 
 #[tauri::command]
