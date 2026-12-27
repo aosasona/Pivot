@@ -1211,6 +1211,23 @@ export function SettingsPage(props: Props) {
                       />
                       <span>Close when LMU exits</span>
                     </label>
+                    {app.closeWithLmu && (
+                      <label
+                        className="companion-close-with-lmu"
+                        title="Ask the app to close normally first. Force termination is used only if it is still running five seconds later."
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(app.forceCloseWithLmu)}
+                          onChange={(event) =>
+                            updateApp(index, {
+                              forceCloseWithLmu: event.target.checked,
+                            })
+                          }
+                        />
+                        <span>Force if it does not close</span>
+                      </label>
+                    )}
                     {app.name.trim().toLowerCase() === "steamvr" && (
                       <small>Choose SteamVR&apos;s vrstartup.exe.</small>
                     )}
@@ -1237,6 +1254,7 @@ export function SettingsPage(props: Props) {
                     path: "",
                     enabled: true,
                     closeWithLmu: false,
+                    forceCloseWithLmu: false,
                     launchModes: ["desktop", "vr"],
                   },
                 ])

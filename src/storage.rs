@@ -633,6 +633,7 @@ pub struct LmuCompanionLaunch {
     pub name: String,
     pub path: PathBuf,
     pub close_with_lmu: bool,
+    pub force_close_with_lmu: bool,
 }
 
 fn default_companion_launch_modes() -> Vec<LaunchMode> {
@@ -648,6 +649,9 @@ pub struct CompanionApp {
     /// that session. Existing settings remain safely opted out.
     #[serde(default, rename = "closeWithLmu", alias = "close_with_lmu")]
     pub close_with_lmu: bool,
+    /// Force termination only when a normal close request did not stop the app.
+    #[serde(default, rename = "forceCloseWithLmu", alias = "force_close_with_lmu")]
+    pub force_close_with_lmu: bool,
     /// The launch modes in which this helper should start with LMU. Existing
     /// settings predate this field, so they continue to launch in both modes.
     #[serde(
@@ -668,6 +672,18 @@ pub struct CompanionLaunchPreset {
     pub companion_apps: Vec<String>,
     #[serde(default)]
     pub auto_enable_remapping: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LmuSessionSummary {
+    pub ended_at_ms: u64,
+    pub duration_seconds: u64,
+    pub preset_name: String,
+    pub launch_mode: LmuLaunchPreset,
+    pub profile_name: Option<String>,
+    pub companions: Vec<String>,
+    pub cleanup_results: Vec<String>,
 }
 
 impl CompanionApp {
@@ -833,6 +849,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: true,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
@@ -840,6 +857,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
@@ -847,6 +865,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
@@ -854,6 +873,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         },
         CompanionApp {
@@ -861,6 +881,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
@@ -868,6 +889,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
         CompanionApp {
@@ -875,6 +897,7 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         },
     ]
@@ -1053,6 +1076,22 @@ impl Store {
             &self.settings.active_workspace_id,
         )?;
         write_json(&self.root.join("settings.json"), &self.settings)
+    }
+
+    pub fn lmu_session_history(&self) -> Result<Vec<LmuSessionSummary>> {
+        let path = self.root.join("lmu-session-history.json");
+        if !path.is_file() {
+            return Ok(Vec::new());
+        }
+        serde_json::from_slice(&fs::read(path)?).context("could not read LMU session history")
+    }
+
+    pub fn append_lmu_session_summary(&self, summary: LmuSessionSummary) -> Result<()> {
+        let mut history = self.lmu_session_history()?;
+        history.insert(0, summary);
+        history.truncate(20);
+        write_json(&self.root.join("lmu-session-history.json"), &history)
+            .context("could not save LMU session history")
     }
 
     pub fn workspaces(&self) -> &[Workspace] {
@@ -1858,6 +1897,7 @@ impl Store {
                     name: app.name.clone(),
                     path: app.path.clone(),
                     close_with_lmu: app.close_with_lmu,
+                    force_close_with_lmu: app.force_close_with_lmu,
                 })
                 .collect(),
             unavailable_companion_apps: selected
@@ -2002,9 +2042,21 @@ impl Store {
                     .file_name()
                     .and_then(|name| name.to_str())
                     .context("a companion app has no usable executable name")?;
+                let process_name = app
+                    .path
+                    .file_stem()
+                    .and_then(|name| name.to_str())
+                    .context("a companion app has no usable process name")?
+                    .replace('\'', "''");
                 script.push_str(&format!(
-                    "if defined PIVOT_STARTED_{index} taskkill /IM \"{executable}\" /T >NUL 2>&1\r\n"
+                    "if defined PIVOT_STARTED_{index} powershell.exe -NoProfile -NonInteractive -Command \"Get-Process -Name '{process_name}' -ErrorAction SilentlyContinue ^| ForEach-Object {{ $_.CloseMainWindow^(^) ^| Out-Null }}\" >NUL 2>&1\r\n"
                 ));
+                if app.force_close_with_lmu {
+                    script.push_str(&format!(
+                        "if defined PIVOT_STARTED_{index} timeout /T 5 /NOBREAK >NUL\r\n\
+                         if defined PIVOT_STARTED_{index} tasklist /FI \"IMAGENAME eq {executable}\" 2>NUL | find /I \"{executable}\" >NUL && taskkill /IM \"{executable}\" /T /F >NUL 2>&1\r\n"
+                    ));
+                }
             }
             script.push_str(":PIVOT_LAUNCHER_END\r\n");
         }
@@ -5354,6 +5406,7 @@ mod tests {
             path: configured_path.clone(),
             enabled: false,
             close_with_lmu: true,
+            force_close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         }];
         fs::write(
@@ -5390,11 +5443,13 @@ mod tests {
             path: PathBuf::new(),
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         };
         let value = serde_json::to_value(&app).unwrap();
         assert_eq!(value["launchModes"], serde_json::json!(["vr"]));
         assert_eq!(value["closeWithLmu"], serde_json::json!(false));
+        assert_eq!(value["forceCloseWithLmu"], serde_json::json!(false));
         assert!(value.get("launch_modes").is_none());
 
         let legacy: CompanionApp = serde_json::from_value(serde_json::json!({
@@ -5406,6 +5461,7 @@ mod tests {
         .unwrap();
         assert_eq!(legacy.launch_modes, vec![LaunchMode::Vr]);
         assert!(!legacy.close_with_lmu);
+        assert!(!legacy.force_close_with_lmu);
     }
 
     #[test]
@@ -6591,6 +6647,7 @@ mod tests {
                 path: desktop,
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: vec![LaunchMode::Desktop],
             },
             CompanionApp {
@@ -6598,6 +6655,7 @@ mod tests {
                 path: steamvr,
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: vec![LaunchMode::Vr],
             },
         ];
@@ -6630,6 +6688,7 @@ mod tests {
             path: helper,
             enabled: true,
             close_with_lmu: true,
+            force_close_with_lmu: true,
             launch_modes: default_companion_launch_modes(),
         }];
 
@@ -6638,7 +6697,8 @@ mod tests {
 
         assert!(script.contains("set \"PIVOT_STARTED_0=1\""));
         assert!(script.contains(":PIVOT_WAIT_FOR_LMU_START"));
-        assert!(script.contains("if defined PIVOT_STARTED_0 taskkill /IM \"RaceLab.exe\" /T"));
+        assert!(script.contains("Get-Process -Name 'RaceLab'"));
+        assert!(script.contains("taskkill /IM \"RaceLab.exe\" /T /F"));
     }
 
     #[test]
@@ -6661,6 +6721,7 @@ mod tests {
                 path: helper.clone(),
                 enabled: true,
                 close_with_lmu: true,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
@@ -6668,6 +6729,7 @@ mod tests {
                 path: steam_vr.clone(),
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: vec![LaunchMode::Vr],
             },
         ];
@@ -6681,6 +6743,7 @@ mod tests {
                 name: "RaceLab".into(),
                 path: helper.clone(),
                 close_with_lmu: true,
+                force_close_with_lmu: false,
             }]
         );
 
@@ -6692,6 +6755,7 @@ mod tests {
                 name: "RaceLab".into(),
                 path: helper.clone(),
                 close_with_lmu: true,
+                force_close_with_lmu: false,
             }]
         );
 
@@ -6704,11 +6768,13 @@ mod tests {
                     name: "RaceLab".into(),
                     path: helper,
                     close_with_lmu: true,
+                    force_close_with_lmu: false,
                 },
                 LmuCompanionLaunch {
                     name: "SteamVR".into(),
                     path: steam_vr,
                     close_with_lmu: false,
+                    force_close_with_lmu: false,
                 },
             ]
         );
@@ -6731,6 +6797,7 @@ mod tests {
                 path: configured.clone(),
                 enabled: false,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
@@ -6738,6 +6805,7 @@ mod tests {
                 path: PathBuf::new(),
                 enabled: false,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
         ];
@@ -6756,12 +6824,37 @@ mod tests {
     }
 
     #[test]
+    fn persists_recent_lmu_session_summaries_newest_first() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open_at(temp.path().join("data")).unwrap();
+        for index in 0..22 {
+            store
+                .append_lmu_session_summary(LmuSessionSummary {
+                    ended_at_ms: index,
+                    duration_seconds: 60 + index,
+                    preset_name: format!("Session {index}"),
+                    launch_mode: LmuLaunchPreset::Desktop,
+                    profile_name: Some("GT3".into()),
+                    companions: vec!["FFBHUB".into()],
+                    cleanup_results: vec!["FFBHUB: closed".into()],
+                })
+                .unwrap();
+        }
+
+        let history = store.lmu_session_history().unwrap();
+        assert_eq!(history.len(), 20);
+        assert_eq!(history[0].preset_name, "Session 21");
+        assert_eq!(history[19].preset_name, "Session 2");
+    }
+
+    #[test]
     fn validates_only_companions_for_the_selected_mode() {
         let apps = vec![CompanionApp {
             name: "SteamVR".into(),
             path: PathBuf::new(),
             enabled: true,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         }];
 
@@ -6785,6 +6878,7 @@ mod tests {
             path: helper,
             enabled: true,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         }];
         store.settings.lmu_launch_mode = LaunchMode::Vr;
@@ -7197,6 +7291,7 @@ mod tests {
             path: crew_chief,
             enabled: false,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         }];
 
@@ -7218,6 +7313,7 @@ mod tests {
                 path: PathBuf::new(),
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
@@ -7225,6 +7321,7 @@ mod tests {
                 path: valid.clone(),
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
@@ -7232,6 +7329,7 @@ mod tests {
                 path: valid,
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
@@ -7239,6 +7337,7 @@ mod tests {
                 path: wrong_type,
                 enabled: true,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
             CompanionApp {
@@ -7246,6 +7345,7 @@ mod tests {
                 path: temp.path().join("missing.exe"),
                 enabled: false,
                 close_with_lmu: false,
+                force_close_with_lmu: false,
                 launch_modes: default_companion_launch_modes(),
             },
         ];
@@ -7277,6 +7377,7 @@ mod tests {
             path: temp.path().join("missing.exe"),
             enabled: true,
             close_with_lmu: false,
+            force_close_with_lmu: false,
             launch_modes: default_companion_launch_modes(),
         }];
 

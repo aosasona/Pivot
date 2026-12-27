@@ -6,7 +6,7 @@ use lmukit_core::car_context::{
 use lmukit_core::storage::{
     ApplicationVolumeOperation, AudioDeviceRole, AudioDeviceTarget, CompanionApp,
     CompanionAppIssue, CompanionLaunchPreset, InputMode, LaunchMode, LmuLaunchPreset,
-    MicrophoneOperation, Profile, Store, SystemAction, SystemActionBinding,
+    LmuSessionSummary, MicrophoneOperation, Profile, Store, SystemAction, SystemActionBinding,
     VirtualAnalogAxisMapping, VirtualAxisCalibration, VirtualAxisId, VirtualAxisInput,
     VirtualButtonConflictResolution, VirtualButtonHold, VirtualButtonMapping,
     VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl,
@@ -58,6 +58,39 @@ struct HotkeyState(std::sync::mpsc::Sender<HotkeyUpdate>);
 struct VirtualSetupState(Mutex<VirtualSetupSession>);
 struct ManualPulseState(Arc<AtomicU64>);
 struct LiveInputState(Mutex<Option<LiveInputSession>>);
+struct LmuLaunchSessionState(Arc<Mutex<LmuLaunchSessionStatus>>);
+
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LmuLaunchSessionStatus {
+    phase: String,
+    preset_name: Option<String>,
+    launch_mode: Option<LmuLaunchPreset>,
+    profile_name: Option<String>,
+    started_at_ms: Option<u64>,
+    elapsed_seconds: u64,
+    companions: Vec<String>,
+    cleanup_results: Vec<String>,
+    last_summary: Option<LmuSessionSummary>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LmuLaunchPreflight {
+    launcher_ready: bool,
+    lmu_running: bool,
+    apps: Vec<LmuLaunchPreflightApp>,
+    skipped_companions: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LmuLaunchPreflightApp {
+    name: String,
+    already_running: bool,
+    close_with_lmu: bool,
+    force_close_with_lmu: bool,
+}
 
 struct LiveInputSession {
     id: u64,
@@ -1397,10 +1430,74 @@ struct LmuLaunchResult {
 }
 
 #[tauri::command]
-fn launch_lmu(
+fn lmu_launch_preflight(
     preset: LmuLaunchPreset,
     companion_apps: Option<Vec<String>>,
     state: State<'_, AppState>,
+) -> Result<LmuLaunchPreflight, String> {
+    let plan = state
+        .0
+        .lock()
+        .map_err(|error| error.to_string())?
+        .lmu_launch_plan_for_apps(preset, companion_apps.as_deref())
+        .map_err(|error| error.to_string())?;
+    let apps = plan
+        .companion_apps
+        .iter()
+        .map(|companion| {
+            let executable = companion
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| format!("{} has no executable name.", companion.path.display()))?;
+            Ok(LmuLaunchPreflightApp {
+                name: companion.name.clone(),
+                already_running: lmu_process::named_process_running(executable)?,
+                close_with_lmu: companion.close_with_lmu,
+                force_close_with_lmu: companion.force_close_with_lmu,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(LmuLaunchPreflight {
+        launcher_ready: plan.launcher.is_file(),
+        lmu_running: lmu_process::running_process()?.is_some(),
+        apps,
+        skipped_companions: plan.unavailable_companion_apps,
+    })
+}
+
+#[tauri::command]
+fn lmu_launch_session_status(
+    state: State<'_, LmuLaunchSessionState>,
+) -> Result<LmuLaunchSessionStatus, String> {
+    let mut status = state.0.lock().map_err(|error| error.to_string())?.clone();
+    if matches!(status.phase.as_str(), "starting" | "running")
+        && let Some(started_at) = status.started_at_ms
+    {
+        status.elapsed_seconds = now_ms().saturating_sub(started_at) / 1_000;
+    }
+    Ok(status)
+}
+
+#[tauri::command]
+fn lmu_session_history(state: State<'_, AppState>) -> Result<Vec<LmuSessionSummary>, String> {
+    state
+        .0
+        .lock()
+        .map_err(|error| error.to_string())?
+        .lmu_session_history()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn launch_lmu(
+    preset: LmuLaunchPreset,
+    companion_apps: Option<Vec<String>>,
+    preset_name: Option<String>,
+    profile_name: Option<String>,
+    state: State<'_, AppState>,
+    session_state: State<'_, LmuLaunchSessionState>,
+    app: tauri::AppHandle,
 ) -> Result<LmuLaunchResult, String> {
     if let Some(process) = lmu_process::running_process()? {
         return Err(format!("Le Mans Ultimate is already running ({process})."));
@@ -1415,6 +1512,7 @@ fn launch_lmu(
     #[cfg(target_os = "windows")]
     {
         let mut close_after_lmu = Vec::new();
+        let mut launched_companions = Vec::new();
         for companion in &plan.companion_apps {
             let executable_name = companion
                 .path
@@ -1437,8 +1535,13 @@ fn launch_lmu(
                         companion.path.display()
                     )
                 })?;
+            launched_companions.push(companion.name.clone());
             if companion.close_with_lmu {
-                close_after_lmu.push(executable_name.to_owned());
+                close_after_lmu.push((
+                    companion.name.clone(),
+                    executable_name.to_owned(),
+                    companion.force_close_with_lmu,
+                ));
             }
         }
         let working_directory = plan
@@ -1457,34 +1560,71 @@ fn launch_lmu(
             "launcher.lmu.started",
             format!("Started LMU with preset {preset:?}"),
         );
-        monitor_lmu_exit(close_after_lmu);
+        let started_at_ms = now_ms();
+        let display_name = preset_name.unwrap_or_else(|| format!("{preset:?}"));
+        if let Ok(mut status) = session_state.0.lock() {
+            let previous_summary = status.last_summary.clone();
+            *status = LmuLaunchSessionStatus {
+                phase: "starting".into(),
+                preset_name: Some(display_name.clone()),
+                launch_mode: Some(preset),
+                profile_name: profile_name.clone(),
+                started_at_ms: Some(started_at_ms),
+                elapsed_seconds: 0,
+                companions: launched_companions.clone(),
+                cleanup_results: Vec::new(),
+                last_summary: previous_summary,
+            };
+        }
+        monitor_lmu_exit(
+            close_after_lmu,
+            Arc::clone(&session_state.0),
+            app,
+            display_name,
+            preset,
+            profile_name,
+            launched_companions.clone(),
+            started_at_ms,
+        );
         Ok(LmuLaunchResult {
-            launched_companions: plan
-                .companion_apps
-                .into_iter()
-                .map(|app| app.name)
-                .collect(),
+            launched_companions,
             skipped_companions: plan.unavailable_companion_apps,
         })
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (plan, companion_apps);
+        let _ = (
+            plan,
+            companion_apps,
+            preset_name,
+            profile_name,
+            session_state,
+            app,
+        );
         Err("Launching Le Mans Ultimate is available only on Windows.".to_owned())
     }
 }
 
 #[cfg(target_os = "windows")]
-fn monitor_lmu_exit(executables: Vec<String>) {
-    if executables.is_empty() {
-        return;
-    }
+fn monitor_lmu_exit(
+    executables: Vec<(String, String, bool)>,
+    session_state: Arc<Mutex<LmuLaunchSessionStatus>>,
+    app: tauri::AppHandle,
+    preset_name: String,
+    launch_mode: LmuLaunchPreset,
+    profile_name: Option<String>,
+    companions: Vec<String>,
+    started_at_ms: u64,
+) {
     std::thread::spawn(move || {
         let mut observed_lmu = false;
         for _ in 0..120 {
             match lmu_process::running_process() {
                 Ok(Some(_)) => {
                     observed_lmu = true;
+                    if let Ok(mut status) = session_state.lock() {
+                        status.phase = "running".into();
+                    }
                     break;
                 }
                 Ok(None) => std::thread::sleep(std::time::Duration::from_secs(1)),
@@ -1499,6 +1639,9 @@ fn monitor_lmu_exit(executables: Vec<String>) {
                 "launcher.lmu.not-observed",
                 "LMU did not start within two minutes; companion apps were left open",
             );
+            if let Ok(mut status) = session_state.lock() {
+                status.phase = "failed".into();
+            }
             return;
         }
         let mut consecutive_missing = 0;
@@ -1518,26 +1661,64 @@ fn monitor_lmu_exit(executables: Vec<String>) {
                 }
             }
         }
-        for executable in executables {
-            match std::process::Command::new("taskkill.exe")
-                .args(["/IM", &executable, "/T"])
-                .status()
-            {
-                Ok(status) if status.success() => diagnostics::info(
-                    "launcher.companion.closed",
-                    format!("Closed {executable} after LMU exited"),
-                ),
-                Ok(status) => diagnostics::warn(
-                    "launcher.companion.close-failed",
-                    format!("Could not close {executable}; taskkill exited with {status}"),
-                ),
-                Err(error) => diagnostics::warn(
-                    "launcher.companion.close-failed",
-                    format!("Could not close {executable}: {error}"),
-                ),
+        let mut cleanup_results = Vec::new();
+        for (name, executable, force) in executables {
+            let requested = lmu_process::request_named_process_close(&executable).unwrap_or(false);
+            if requested {
+                for _ in 0..5 {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    if !lmu_process::named_process_running(&executable).unwrap_or(true) {
+                        break;
+                    }
+                }
+            }
+            if lmu_process::named_process_running(&executable).unwrap_or(false) && force {
+                let forced = std::process::Command::new("taskkill.exe")
+                    .args(["/IM", &executable, "/T", "/F"])
+                    .status()
+                    .is_ok_and(|status| status.success());
+                cleanup_results.push(format!(
+                    "{name}: {}",
+                    if forced {
+                        "force-closed"
+                    } else {
+                        "force-close failed"
+                    }
+                ));
+            } else if lmu_process::named_process_running(&executable).unwrap_or(false) {
+                cleanup_results.push(format!("{name}: still running"));
+            } else {
+                cleanup_results.push(format!("{name}: closed"));
             }
         }
+        let ended_at_ms = now_ms();
+        let summary = LmuSessionSummary {
+            ended_at_ms,
+            duration_seconds: ended_at_ms.saturating_sub(started_at_ms) / 1_000,
+            preset_name,
+            launch_mode,
+            profile_name,
+            companions,
+            cleanup_results: cleanup_results.clone(),
+        };
+        if let Ok(store) = app.state::<AppState>().0.lock()
+            && let Err(error) = store.append_lmu_session_summary(summary.clone())
+        {
+            diagnostics::warn("launcher.session.save-failed", error.to_string());
+        }
+        if let Ok(mut status) = session_state.lock() {
+            status.phase = "finished".into();
+            status.elapsed_seconds = summary.duration_seconds;
+            status.cleanup_results = cleanup_results;
+            status.last_summary = Some(summary);
+        }
     });
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_millis() as u64)
 }
 
 #[tauri::command]
@@ -7191,6 +7372,9 @@ pub fn run() {
         ))
         .manage(ManualPulseState(Arc::new(AtomicU64::new(0))))
         .manage(LiveInputState(Mutex::new(None)))
+        .manage(LmuLaunchSessionState(Arc::new(Mutex::new(
+            LmuLaunchSessionStatus::default(),
+        ))))
         .manage(VirtualRoutingState {
             operation: Mutex::new(()),
             session: Mutex::new(None),
@@ -7458,6 +7642,9 @@ pub fn run() {
             report_frontend_error,
             save_app_settings,
             save_companion_launch_presets,
+            lmu_launch_preflight,
+            lmu_launch_session_status,
+            lmu_session_history,
             set_profile_hotkey,
             companion_launch_option,
             launch_lmu,

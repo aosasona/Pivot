@@ -86,6 +86,7 @@ export type CompanionApp = {
   path: string;
   enabled: boolean;
   closeWithLmu?: boolean;
+  forceCloseWithLmu?: boolean;
   launchModes: Array<"desktop" | "vr">;
 };
 export type CompanionLaunchPreset = {
@@ -94,6 +95,37 @@ export type CompanionLaunchPreset = {
   launchMode: "desktop" | "open_xr" | "steam_vr";
   companionApps: string[];
   autoEnableRemapping: boolean;
+};
+export type LmuLaunchPreflight = {
+  launcherReady: boolean;
+  lmuRunning: boolean;
+  apps: Array<{
+    name: string;
+    alreadyRunning: boolean;
+    closeWithLmu: boolean;
+    forceCloseWithLmu: boolean;
+  }>;
+  skippedCompanions: string[];
+};
+export type LmuSessionSummary = {
+  endedAtMs: number;
+  durationSeconds: number;
+  presetName: string;
+  launchMode: "desktop" | "open_xr" | "steam_vr";
+  profileName: string | null;
+  companions: string[];
+  cleanupResults: string[];
+};
+export type LmuLaunchSessionStatus = {
+  phase: "" | "starting" | "running" | "finished" | "failed";
+  presetName: string | null;
+  launchMode: "desktop" | "open_xr" | "steam_vr" | null;
+  profileName: string | null;
+  startedAtMs: number | null;
+  elapsedSeconds: number;
+  companions: string[];
+  cleanupResults: string[];
+  lastSummary: LmuSessionSummary | null;
 };
 export type VirtualBindingDevice = {
   key: string;

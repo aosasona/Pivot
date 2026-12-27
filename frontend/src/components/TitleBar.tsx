@@ -13,6 +13,7 @@ export function TitleBar({
   onEnableRemapping,
   onDisableRemapping,
   lmuLauncherVisible,
+  lmuSessionActive,
   lmuLaunchPresets,
   selectedLmuLaunchPresetId,
   onLmuLaunchPresetSelect,
@@ -30,6 +31,7 @@ export function TitleBar({
   onEnableRemapping: () => void;
   onDisableRemapping: () => void;
   lmuLauncherVisible: boolean;
+  lmuSessionActive: boolean;
   lmuLaunchPresets: CompanionLaunchPreset[];
   selectedLmuLaunchPresetId: string | null;
   onLmuLaunchPresetSelect: (presetId: string) => void;
@@ -92,11 +94,15 @@ export function TitleBar({
             <button
               type="button"
               disabled={busy}
-              title={`Launch Le Mans Ultimate in ${lmuLaunchPreset === "open_xr" ? "OpenXR" : lmuLaunchPreset === "steam_vr" ? "SteamVR" : "Desktop"} mode`}
+              title={
+                lmuSessionActive
+                  ? "View the current LMU session"
+                  : `Review and launch Le Mans Ultimate in ${lmuLaunchPreset === "open_xr" ? "OpenXR" : lmuLaunchPreset === "steam_vr" ? "SteamVR" : "Desktop"} mode`
+              }
               onClick={onLaunchLmu}
             >
               <Play />
-              <span>Launch LMU</span>
+              <span>{lmuSessionActive ? "LMU session" : "Launch LMU"}</span>
             </button>
           </div>
         )}

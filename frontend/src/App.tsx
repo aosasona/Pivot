@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar";
 import { ConfirmDialog, type Confirmation } from "./components/ConfirmDialog";
 import type { InputMode } from "./components/InputModeSwitch";
 import { TitleBar } from "./components/TitleBar";
+import { LmuLaunchDialog } from "./components/LmuLaunchDialog";
 import { QuickProfileSwitcher } from "./components/QuickProfileSwitcher";
 import { PageErrorBoundary } from "./components/PageErrorBoundary";
 import { StartupHealthBanner } from "./components/StartupHealthBanner";
@@ -20,6 +21,9 @@ import type {
   Device,
   JsonObject,
   LmuCarContextStatus,
+  LmuLaunchPreflight,
+  LmuLaunchSessionStatus,
+  LmuSessionSummary,
   LmuRuntimeStatus,
   Page,
   Profile,
@@ -89,6 +93,23 @@ export default function App() {
   const [selectedLmuLaunchPresetId, setSelectedLmuLaunchPresetId] = useState<
     string | null
   >(null);
+  const [lmuLaunchDialogOpen, setLmuLaunchDialogOpen] = useState(false);
+  const [lmuLaunchPreflight, setLmuLaunchPreflight] =
+    useState<LmuLaunchPreflight | null>(null);
+  const [lmuSession, setLmuSession] = useState<LmuLaunchSessionStatus>({
+    phase: "",
+    presetName: null,
+    launchMode: null,
+    profileName: null,
+    startedAtMs: null,
+    elapsedSeconds: 0,
+    companions: [],
+    cleanupResults: [],
+    lastSummary: null,
+  });
+  const [lmuSessionHistory, setLmuSessionHistory] = useState<
+    LmuSessionSummary[]
+  >([]);
   const lmuLaunchPresetInitialised = useRef(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(() => {
@@ -610,6 +631,8 @@ export default function App() {
       }>("launch_lmu", {
         preset: lmuLaunchPreset,
         companionApps: selectedPreset?.companionApps ?? null,
+        presetName: selectedPreset?.name ?? "Custom",
+        profileName: selected?.name ?? null,
       });
       const label =
         lmuLaunchPreset === "open_xr"
@@ -621,7 +644,50 @@ export default function App() {
         ? ` Not configured: ${result.skippedCompanions.join(", ")}.`
         : "";
       setNotice(`Le Mans Ultimate launched in ${label} mode.${skipped}`);
+      setLmuSession(
+        await invoke<LmuLaunchSessionStatus>("lmu_launch_session_status"),
+      );
     });
+
+  const reviewLmuLaunch = async () => {
+    setLmuLaunchDialogOpen(true);
+    setLmuLaunchPreflight(null);
+    try {
+      const selectedPreset = snapshot.companionLaunchPresets.find(
+        (preset) => preset.id === selectedLmuLaunchPresetId,
+      );
+      const [preflight, session, history] = await Promise.all([
+        invoke<LmuLaunchPreflight>("lmu_launch_preflight", {
+          preset: lmuLaunchPreset,
+          companionApps: selectedPreset?.companionApps ?? null,
+        }),
+        invoke<LmuLaunchSessionStatus>("lmu_launch_session_status"),
+        invoke<LmuSessionSummary[]>("lmu_session_history"),
+      ]);
+      setLmuLaunchPreflight(preflight);
+      setLmuSession(session);
+      setLmuSessionHistory(history);
+    } catch (error) {
+      setNotice(String(error));
+    }
+  };
+
+  useEffect(() => {
+    if (snapshot.activeWorkspaceKind !== "le_mans_ultimate") return;
+    const refreshSession = () =>
+      void invoke<LmuLaunchSessionStatus>("lmu_launch_session_status")
+        .then(setLmuSession)
+        .catch(() => undefined);
+    refreshSession();
+    const interval = window.setInterval(refreshSession, 1_000);
+    return () => window.clearInterval(interval);
+  }, [snapshot.activeWorkspaceKind]);
+  useEffect(() => {
+    if (lmuSession.phase !== "finished") return;
+    void invoke<LmuSessionSummary[]>("lmu_session_history")
+      .then(setLmuSessionHistory)
+      .catch(() => undefined);
+  }, [lmuSession.phase, lmuSession.lastSummary?.endedAtMs]);
 
   const selectLmuLaunchPreset = (presetId: string) => {
     const preset = snapshot.companionLaunchPresets.find(
@@ -1313,6 +1379,9 @@ export default function App() {
         }}
         onDisableRemapping={() => void stopLiveRouting()}
         lmuLauncherVisible={snapshot.activeWorkspaceKind === "le_mans_ultimate"}
+        lmuSessionActive={
+          lmuSession.phase === "starting" || lmuSession.phase === "running"
+        }
         lmuLaunchPresets={snapshot.companionLaunchPresets}
         selectedLmuLaunchPresetId={selectedLmuLaunchPresetId}
         onLmuLaunchPresetSelect={selectLmuLaunchPreset}
@@ -1321,8 +1390,31 @@ export default function App() {
           setLmuLaunchPreset(preset);
           setSelectedLmuLaunchPresetId(null);
         }}
-        onLaunchLmu={() => void launchLmu()}
+        onLaunchLmu={() => void reviewLmuLaunch()}
       />
+      {lmuLaunchDialogOpen && (
+        <LmuLaunchDialog
+          presetName={
+            snapshot.companionLaunchPresets.find(
+              (preset) => preset.id === selectedLmuLaunchPresetId,
+            )?.name ?? "Custom"
+          }
+          mode={lmuLaunchPreset}
+          profileName={selected?.name ?? null}
+          remappingActive={routing.active}
+          autoEnableRemapping={Boolean(
+            snapshot.companionLaunchPresets.find(
+              (preset) => preset.id === selectedLmuLaunchPresetId,
+            )?.autoEnableRemapping,
+          )}
+          preflight={lmuLaunchPreflight}
+          session={lmuSession}
+          history={lmuSessionHistory}
+          busy={busy}
+          onClose={() => setLmuLaunchDialogOpen(false)}
+          onLaunch={() => void launchLmu()}
+        />
+      )}
       <div className="app-shell">
         <Sidebar
           page={page}
