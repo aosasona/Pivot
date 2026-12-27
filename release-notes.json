@@ -1,12 +1,12 @@
 {
-  "version": "0.6.30",
-  "title": "LMU race launcher and companion sessions",
-  "summary": "Pivot can now launch LMU and its companion apps from reusable presets, review every launch before it starts, and safely clean up only the apps it started when the session ends.",
+  "version": "0.6.31",
+  "title": "Race readiness and profile mapping coverage",
+  "summary": "Pivot now checks the complete LMU launch path before a session, compares action coverage across every profile, and records useful routing diagnostics when the session ends.",
   "highlights": [
-    "Launch LMU in Desktop, native OpenXR, or SteamVR mode from clearly labelled controls on Overview.",
-    "Create reusable Race, Practice, VR, Streaming, or custom presets with selected companion apps and optional live remapping.",
-    "Review profiles, apps, skipped configuration, and cleanup policy before launch, then monitor the active LMU session.",
-    "Optionally close only companion apps Pivot started after LMU exits, with separate normal and forced-close choices.",
-    "Exit immediately from the Windows notification-area menu while keeping confirmation on in-app exit controls."
+    "Use the Race Ready review to check vJoy, selected-profile mappings, missing devices, remapping, LMU, and companion apps together.",
+    "Compare button, hold-action, and encoder coverage across every profile in a searchable action matrix.",
+    "Filter mapping coverage to gaps so missing assignments are visible without opening profiles individually.",
+    "Review the routed profile, routed input count, companion cleanup, and detected routing interruptions after an LMU session.",
+    "Keep existing session-history files compatible while adding the new diagnostics."
   ]
 }
