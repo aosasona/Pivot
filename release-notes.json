@@ -1,10 +1,12 @@
 {
-  "version": "0.6.29",
-  "title": "Updater and dialog reliability hotfix",
-  "summary": "Pivot now completes automatic-update handoff without relaunching into the installer, and confirmations can always be dismissed while an action waits for a response.",
+  "version": "0.6.30",
+  "title": "LMU race launcher and companion sessions",
+  "summary": "Pivot can now launch LMU and its companion apps from reusable presets, review every launch before it starts, and safely clean up only the apps it started when the session ends.",
   "highlights": [
-    "Shut down and verify the routing host before handing an automatic update to the Windows installer.",
-    "Prevent crash recovery from relaunching Pivot and locking Pivot.exe during an update.",
-    "Keep confirmation close, cancel, backdrop, and Escape dismissal available while the calling action waits."
+    "Launch LMU in Desktop, native OpenXR, or SteamVR mode from clearly labelled controls on Overview.",
+    "Create reusable Race, Practice, VR, Streaming, or custom presets with selected companion apps and optional live remapping.",
+    "Review profiles, apps, skipped configuration, and cleanup policy before launch, then monitor the active LMU session.",
+    "Optionally close only companion apps Pivot started after LMU exits, with separate normal and forced-close choices.",
+    "Exit immediately from the Windows notification-area menu while keeping confirmation on in-app exit controls."
   ]
 }

@@ -5400,15 +5400,17 @@ mod tests {
         let root = temp.path().join("lmukit");
         fs::create_dir_all(&root).unwrap();
         let configured_path = temp.path().join("LMUFFB.exe");
-        let mut settings = Settings::default();
-        settings.companion_apps = vec![CompanionApp {
-            name: "LMUFFB".into(),
-            path: configured_path.clone(),
-            enabled: false,
-            close_with_lmu: true,
-            force_close_with_lmu: false,
-            launch_modes: vec![LaunchMode::Vr],
-        }];
+        let settings = Settings {
+            companion_apps: vec![CompanionApp {
+                name: "LMUFFB".into(),
+                path: configured_path.clone(),
+                enabled: false,
+                close_with_lmu: true,
+                force_close_with_lmu: false,
+                launch_modes: vec![LaunchMode::Vr],
+            }],
+            ..Settings::default()
+        };
         fs::write(
             root.join("settings.json"),
             serde_json::to_vec(&settings).unwrap(),
