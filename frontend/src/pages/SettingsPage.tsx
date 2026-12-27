@@ -32,6 +32,7 @@ import {
 } from "react";
 import type {
   CompanionApp,
+  CompanionLaunchPreset,
   DiagnosticStatus,
   Profile,
   Workspace,
@@ -60,6 +61,7 @@ type Props = {
   settingsPath: string;
   assettoCorsaPath: string;
   companionApps: CompanionApp[];
+  launchPresets: CompanionLaunchPreset[];
   launchMode: "desktop" | "vr";
   autoStartVirtualProfile: boolean;
   startOnBoot: boolean;
@@ -84,6 +86,7 @@ type Props = {
     apps: CompanionApp[],
     launchMode: "desktop" | "vr",
   ) => Promise<void>;
+  onSaveLaunchPresets: (presets: CompanionLaunchPreset[]) => Promise<void>;
   onSetHotkey: (profile: Profile, slot: number | null) => void;
   onCheckForUpdates: () => void;
   onRequestUpdateInstall: () => void;
@@ -127,6 +130,7 @@ export function SettingsPage(props: Props) {
     settingsPath,
     assettoCorsaPath,
     companionApps,
+    launchPresets,
     launchMode,
     autoStartVirtualProfile,
     startOnBoot,
@@ -142,6 +146,7 @@ export function SettingsPage(props: Props) {
     onInputModeChange,
     onSaveAssettoCorsaPath,
     onSaveSettings,
+    onSaveLaunchPresets,
     onSetHotkey,
     onCheckForUpdates,
     onRequestUpdateInstall,
@@ -156,6 +161,7 @@ export function SettingsPage(props: Props) {
   const [gameSettings, setGameSettings] = useState(settingsPath);
   const [assettoRoot, setAssettoRoot] = useState(assettoCorsaPath);
   const [apps, setApps] = useState(companionApps);
+  const [presets, setPresets] = useState(launchPresets);
   const [mode, setMode] = useState(launchMode);
   const [vrRuntime, setVrRuntime] = useState<"openxr" | "steamvr">(() =>
     launchMode === "vr" &&
@@ -413,6 +419,28 @@ export function SettingsPage(props: Props) {
     });
     setLaunchCopyState("idle");
   };
+  const savePresets = (next: CompanionLaunchPreset[]) => {
+    setPresets(next);
+    void onSaveLaunchPresets(next).catch(() => undefined);
+  };
+  const updatePresetDraft = (
+    index: number,
+    update: Partial<CompanionLaunchPreset>,
+  ) =>
+    setPresets((current) =>
+      current.map((preset, currentIndex) =>
+        currentIndex === index ? { ...preset, ...update } : preset,
+      ),
+    );
+  const updatePreset = (
+    index: number,
+    update: Partial<CompanionLaunchPreset>,
+  ) =>
+    savePresets(
+      presets.map((preset, currentIndex) =>
+        currentIndex === index ? { ...preset, ...update } : preset,
+      ),
+    );
   const toggleAppLaunchMode = (index: number, targetMode: "desktop" | "vr") => {
     setApps((current) =>
       current.map((app, currentIndex) => {
@@ -969,6 +997,130 @@ export function SettingsPage(props: Props) {
               </button>
             </div>
           )}
+          <div className="launch-presets-editor">
+            <div className="launch-presets-heading">
+              <div>
+                <strong>Launch presets</strong>
+                <small>
+                  Pick a mode, suggested companion apps, and whether Pivot
+                  should arm live remapping before launch.
+                </small>
+              </div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  savePresets([
+                    ...presets,
+                    {
+                      id: crypto.randomUUID(),
+                      name: "New preset",
+                      launchMode: "desktop",
+                      companionApps: [],
+                      autoEnableRemapping: false,
+                    },
+                  ])
+                }
+              >
+                <Plus /> Add preset
+              </button>
+            </div>
+            <div className="launch-preset-grid">
+              {presets.map((preset, presetIndex) => (
+                <article className="launch-preset-card" key={preset.id}>
+                  <div className="launch-preset-topline">
+                    <input
+                      value={preset.name}
+                      aria-label="Launch preset name"
+                      onChange={(event) =>
+                        updatePresetDraft(presetIndex, {
+                          name: event.target.value,
+                        })
+                      }
+                      onBlur={() => savePresets(presets)}
+                    />
+                    <select
+                      value={preset.launchMode}
+                      aria-label={`${preset.name} launch mode`}
+                      onChange={(event) =>
+                        updatePreset(presetIndex, {
+                          launchMode: event.target.value as
+                            | "desktop"
+                            | "open_xr"
+                            | "steam_vr",
+                        })
+                      }
+                    >
+                      <option value="desktop">Desktop</option>
+                      <option value="open_xr">OpenXR</option>
+                      <option value="steam_vr">SteamVR</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Delete ${preset.name}`}
+                      disabled={presets.length === 1}
+                      onClick={() =>
+                        savePresets(
+                          presets.filter((_, index) => index !== presetIndex),
+                        )
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                  <div className="launch-preset-apps">
+                    {apps.map((app) => {
+                      const selected = preset.companionApps.some(
+                        (name) =>
+                          name.localeCompare(app.name, undefined, {
+                            sensitivity: "accent",
+                          }) === 0,
+                      );
+                      return (
+                        <button
+                          type="button"
+                          className={selected ? "active" : ""}
+                          key={app.name}
+                          title={
+                            app.path
+                              ? app.path
+                              : `${app.name} is not configured yet and will be skipped`
+                          }
+                          onClick={() =>
+                            updatePreset(presetIndex, {
+                              companionApps: selected
+                                ? preset.companionApps.filter(
+                                    (name) =>
+                                      name.toLowerCase() !==
+                                      app.name.toLowerCase(),
+                                  )
+                                : [...preset.companionApps, app.name],
+                            })
+                          }
+                        >
+                          {app.name}
+                          {!app.path && <span>Not set</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <label className="launch-preset-remapping">
+                    <input
+                      type="checkbox"
+                      checked={preset.autoEnableRemapping}
+                      onChange={(event) =>
+                        updatePreset(presetIndex, {
+                          autoEnableRemapping: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>Enable live remapping before launch</span>
+                  </label>
+                </article>
+              ))}
+            </div>
+          </div>
           <div className="companion-list">
             {apps.map((app, index) => {
               const errors = launchIssues[index] ?? [];

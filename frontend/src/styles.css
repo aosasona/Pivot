@@ -4486,6 +4486,92 @@ textarea,
 .steamvr-setup button svg {
   width: 15px;
 }
+.launch-presets-editor {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.launch-presets-heading,
+.launch-preset-topline,
+.launch-preset-remapping {
+  display: flex;
+  align-items: center;
+}
+.launch-presets-heading {
+  justify-content: space-between;
+  gap: 16px;
+}
+.launch-presets-heading strong,
+.launch-presets-heading small {
+  display: block;
+}
+.launch-presets-heading small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.launch-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 11px;
+}
+.launch-preset-card {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #131313;
+}
+.launch-preset-topline {
+  gap: 7px;
+}
+.launch-preset-topline input {
+  min-width: 0;
+  flex: 1;
+}
+.launch-preset-topline select {
+  width: 112px;
+}
+.launch-preset-topline .icon-button {
+  width: 36px;
+  height: 36px;
+  color: #a67c76;
+}
+.launch-preset-topline svg {
+  width: 15px;
+}
+.launch-preset-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+.launch-preset-apps button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid #303030;
+  background: #181818;
+  color: #a8a8a8;
+  font-size: calc(11px * var(--font-scale));
+}
+.launch-preset-apps button.active {
+  border-color: rgba(198, 243, 107, 0.42);
+  background: rgba(198, 243, 107, 0.08);
+  color: #d6f89a;
+}
+.launch-preset-apps button span {
+  margin-left: 5px;
+  color: #806f6d;
+  font-size: 0.88em;
+}
+.launch-preset-remapping {
+  gap: 8px;
+  margin-top: 10px;
+  color: #b8b8b8;
+  font-size: calc(12px * var(--font-scale));
+}
+.launch-preset-remapping input {
+  margin: 0;
+}
 .companion-list {
   display: grid;
   gap: 7px;

@@ -461,6 +461,8 @@ pub struct Settings {
     pub lmuffb_path: PathBuf,
     #[serde(default = "default_companion_apps")]
     pub companion_apps: Vec<CompanionApp>,
+    #[serde(default = "default_companion_launch_presets")]
+    pub companion_launch_presets: Vec<CompanionLaunchPreset>,
     #[serde(default = "default_ui_font_scale")]
     pub ui_font_scale: f32,
     #[serde(default)]
@@ -592,9 +594,10 @@ pub enum LaunchMode {
 }
 
 /// The three launch entries exposed by LMU's Steam configuration.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum LmuLaunchPreset {
+    #[default]
     Desktop,
     OpenXr,
     SteamVr,
@@ -622,10 +625,12 @@ pub struct LmuLaunchPlan {
     pub launcher: PathBuf,
     pub argument: Option<&'static str>,
     pub companion_apps: Vec<LmuCompanionLaunch>,
+    pub unavailable_companion_apps: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LmuCompanionLaunch {
+    pub name: String,
     pub path: PathBuf,
     pub close_with_lmu: bool,
 }
@@ -653,6 +658,18 @@ pub struct CompanionApp {
     pub launch_modes: Vec<LaunchMode>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionLaunchPreset {
+    pub id: String,
+    pub name: String,
+    pub launch_mode: LmuLaunchPreset,
+    #[serde(default)]
+    pub companion_apps: Vec<String>,
+    #[serde(default)]
+    pub auto_enable_remapping: bool,
+}
+
 impl CompanionApp {
     fn launches_in(&self, mode: LaunchMode) -> bool {
         self.enabled && self.launch_modes.contains(&mode)
@@ -675,6 +692,7 @@ impl Default for Settings {
             active_profile: None,
             lmuffb_path: PathBuf::new(),
             companion_apps: default_companion_apps(),
+            companion_launch_presets: default_companion_launch_presets(),
             ui_font_scale: default_ui_font_scale(),
             classic_profile_layout: false,
             log_retention_days: default_log_retention_days(),
@@ -811,7 +829,7 @@ fn default_virtual_device_id() -> u32 {
 fn default_companion_apps() -> Vec<CompanionApp> {
     vec![
         CompanionApp {
-            name: "LMUFFB".into(),
+            name: "FFBHUB".into(),
             path: PathBuf::new(),
             enabled: true,
             close_with_lmu: false,
@@ -838,21 +856,90 @@ fn default_companion_apps() -> Vec<CompanionApp> {
             close_with_lmu: false,
             launch_modes: vec![LaunchMode::Vr],
         },
+        CompanionApp {
+            name: "GoFast".into(),
+            path: PathBuf::new(),
+            enabled: false,
+            close_with_lmu: false,
+            launch_modes: default_companion_launch_modes(),
+        },
+        CompanionApp {
+            name: "SimHub".into(),
+            path: PathBuf::new(),
+            enabled: false,
+            close_with_lmu: false,
+            launch_modes: default_companion_launch_modes(),
+        },
+        CompanionApp {
+            name: "OBS Studio".into(),
+            path: PathBuf::new(),
+            enabled: false,
+            close_with_lmu: false,
+            launch_modes: default_companion_launch_modes(),
+        },
+    ]
+}
+
+fn default_companion_launch_presets() -> Vec<CompanionLaunchPreset> {
+    vec![
+        CompanionLaunchPreset {
+            id: "race".into(),
+            name: "Race".into(),
+            launch_mode: LmuLaunchPreset::Desktop,
+            companion_apps: vec![
+                "FFBHUB".into(),
+                "Crew Chief".into(),
+                "RaceLab".into(),
+                "GoFast".into(),
+            ],
+            auto_enable_remapping: true,
+        },
+        CompanionLaunchPreset {
+            id: "practice".into(),
+            name: "Practice".into(),
+            launch_mode: LmuLaunchPreset::Desktop,
+            companion_apps: vec!["FFBHUB".into(), "GoFast".into(), "SimHub".into()],
+            auto_enable_remapping: true,
+        },
+        CompanionLaunchPreset {
+            id: "vr".into(),
+            name: "VR".into(),
+            launch_mode: LmuLaunchPreset::SteamVr,
+            companion_apps: vec!["FFBHUB".into(), "RaceLab".into(), "SteamVR".into()],
+            auto_enable_remapping: true,
+        },
+        CompanionLaunchPreset {
+            id: "streaming".into(),
+            name: "Streaming".into(),
+            launch_mode: LmuLaunchPreset::Desktop,
+            companion_apps: vec![
+                "FFBHUB".into(),
+                "Crew Chief".into(),
+                "SimHub".into(),
+                "OBS Studio".into(),
+            ],
+            auto_enable_remapping: true,
+        },
     ]
 }
 
 fn ensure_builtin_companion_apps(apps: &mut Vec<CompanionApp>) {
     if !apps
         .iter()
-        .any(|app| app.name.trim().eq_ignore_ascii_case("SteamVR"))
+        .any(|app| app.name.trim().eq_ignore_ascii_case("FFBHUB"))
+        && let Some(legacy) = apps
+            .iter_mut()
+            .find(|app| app.name.trim().eq_ignore_ascii_case("LMUFFB"))
     {
-        apps.push(CompanionApp {
-            name: "SteamVR".into(),
-            path: PathBuf::new(),
-            enabled: false,
-            close_with_lmu: false,
-            launch_modes: vec![LaunchMode::Vr],
-        });
+        legacy.name = "FFBHUB".into();
+    }
+    for default in default_companion_apps() {
+        if !apps
+            .iter()
+            .any(|app| app.name.trim().eq_ignore_ascii_case(&default.name))
+        {
+            apps.push(default);
+        }
     }
 }
 
@@ -917,13 +1004,13 @@ impl Store {
         }
         validate_workspaces(&settings.workspaces, &settings.active_workspace_id)?;
         if !settings.lmuffb_path.as_os_str().is_empty()
-            && let Some(lmuffb) = settings
+            && let Some(ffbhub) = settings
                 .companion_apps
                 .iter_mut()
-                .find(|app| app.name == "LMUFFB")
+                .find(|app| app.name == "FFBHUB")
         {
-            lmuffb.path = std::mem::take(&mut settings.lmuffb_path);
-            lmuffb.enabled = true;
+            ffbhub.path = std::mem::take(&mut settings.lmuffb_path);
+            ffbhub.enabled = true;
         }
         let mut store = Self {
             root,
@@ -937,6 +1024,7 @@ impl Store {
     }
 
     pub fn save_settings(&self) -> Result<()> {
+        validate_companion_launch_presets(&self.settings.companion_launch_presets)?;
         validate_virtual_layout(&self.settings.virtual_layout)?;
         validate_manual_virtual_actions(
             &self.settings.virtual_layout,
@@ -1684,6 +1772,17 @@ impl Store {
     /// Builds a validated direct launch plan using LMU's protected launcher.
     /// SteamVR is omitted from the OpenXR preset even if it is enabled for VR.
     pub fn lmu_launch_plan(&self, preset: LmuLaunchPreset) -> Result<LmuLaunchPlan> {
+        self.lmu_launch_plan_for_apps(preset, None)
+    }
+
+    /// Builds a direct launch plan for an optional named preset. Named presets
+    /// may contain unconfigured starter apps; those are reported separately so
+    /// one missing optional helper does not prevent LMU from starting.
+    pub fn lmu_launch_plan_for_apps(
+        &self,
+        preset: LmuLaunchPreset,
+        companion_names: Option<&[String]>,
+    ) -> Result<LmuLaunchPlan> {
         let mode = preset.companion_mode();
         let selected = self
             .settings
@@ -1691,12 +1790,26 @@ impl Store {
             .iter()
             .enumerate()
             .filter(|(_, app)| {
-                app.launches_in(mode)
+                let selected = companion_names.map_or_else(
+                    || app.launches_in(mode),
+                    |names| {
+                        names
+                            .iter()
+                            .any(|name| name.trim().eq_ignore_ascii_case(app.name.trim()))
+                            && app.launch_modes.contains(&mode)
+                    },
+                );
+                selected
                     && !(preset == LmuLaunchPreset::OpenXr
                         && app.name.trim().eq_ignore_ascii_case("SteamVR"))
             })
             .collect::<Vec<_>>();
-        let selected_indices = selected
+        let configured = selected
+            .iter()
+            .filter(|(_, app)| companion_names.is_none() || app.path.is_file())
+            .copied()
+            .collect::<Vec<_>>();
+        let selected_indices = configured
             .iter()
             .map(|(index, _)| *index)
             .collect::<BTreeSet<_>>();
@@ -1739,12 +1852,18 @@ impl Store {
         Ok(LmuLaunchPlan {
             launcher,
             argument: preset.argument(),
-            companion_apps: selected
+            companion_apps: configured
                 .into_iter()
                 .map(|(_, app)| LmuCompanionLaunch {
+                    name: app.name.clone(),
                     path: app.path.clone(),
                     close_with_lmu: app.close_with_lmu,
                 })
+                .collect(),
+            unavailable_companion_apps: selected
+                .into_iter()
+                .filter(|(_, app)| companion_names.is_some() && !app.path.is_file())
+                .map(|(_, app)| app.name.clone())
                 .collect(),
         })
     }
@@ -3456,6 +3575,35 @@ impl Store {
     fn profile_dir(&self, id: Uuid) -> PathBuf {
         self.root.join("profiles").join(id.to_string())
     }
+}
+
+pub fn validate_companion_launch_presets(presets: &[CompanionLaunchPreset]) -> Result<()> {
+    ensure!(presets.len() <= 24, "Keep at most 24 launch presets.");
+    let mut ids = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    for preset in presets {
+        let id = preset.id.trim();
+        let name = preset.name.trim();
+        ensure!(!id.is_empty(), "Every launch preset needs an ID.");
+        ensure!(!name.is_empty(), "Every launch preset needs a name.");
+        ensure!(
+            name.chars().count() <= 40,
+            "Launch preset names must be 40 characters or shorter."
+        );
+        ensure!(
+            ids.insert(id.to_ascii_lowercase()),
+            "Launch preset IDs must be unique."
+        );
+        ensure!(
+            names.insert(name.to_ascii_lowercase()),
+            "Launch preset names must be unique."
+        );
+        ensure!(
+            preset.companion_apps.len() <= 32,
+            "A launch preset can include at most 32 companion apps."
+        );
+    }
+    Ok(())
 }
 
 pub fn validate_companion_apps(apps: &[CompanionApp]) -> Vec<CompanionAppIssue> {
@@ -5195,6 +5343,47 @@ mod tests {
     }
 
     #[test]
+    fn migrates_the_legacy_lmuffb_slot_to_ffbhub_without_losing_settings() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("lmukit");
+        fs::create_dir_all(&root).unwrap();
+        let configured_path = temp.path().join("LMUFFB.exe");
+        let mut settings = Settings::default();
+        settings.companion_apps = vec![CompanionApp {
+            name: "LMUFFB".into(),
+            path: configured_path.clone(),
+            enabled: false,
+            close_with_lmu: true,
+            launch_modes: vec![LaunchMode::Vr],
+        }];
+        fs::write(
+            root.join("settings.json"),
+            serde_json::to_vec(&settings).unwrap(),
+        )
+        .unwrap();
+
+        let store = Store::open_at(root).unwrap();
+        let ffbhub = store
+            .settings
+            .companion_apps
+            .iter()
+            .find(|app| app.name == "FFBHUB")
+            .unwrap();
+
+        assert_eq!(ffbhub.path, configured_path);
+        assert!(!ffbhub.enabled);
+        assert!(ffbhub.close_with_lmu);
+        assert_eq!(ffbhub.launch_modes, vec![LaunchMode::Vr]);
+        assert!(
+            !store
+                .settings
+                .companion_apps
+                .iter()
+                .any(|app| app.name == "LMUFFB")
+        );
+    }
+
+    #[test]
     fn serializes_companion_launch_modes_for_the_frontend_and_reads_the_v0611_name() {
         let app = CompanionApp {
             name: "SteamVR".into(),
@@ -6489,6 +6678,7 @@ mod tests {
         assert_eq!(
             desktop.companion_apps,
             vec![LmuCompanionLaunch {
+                name: "RaceLab".into(),
                 path: helper.clone(),
                 close_with_lmu: true,
             }]
@@ -6499,6 +6689,7 @@ mod tests {
         assert_eq!(
             open_xr.companion_apps,
             vec![LmuCompanionLaunch {
+                name: "RaceLab".into(),
                 path: helper.clone(),
                 close_with_lmu: true,
             }]
@@ -6510,15 +6701,58 @@ mod tests {
             steam_vr_plan.companion_apps,
             vec![
                 LmuCompanionLaunch {
+                    name: "RaceLab".into(),
                     path: helper,
                     close_with_lmu: true,
                 },
                 LmuCompanionLaunch {
+                    name: "SteamVR".into(),
                     path: steam_vr,
                     close_with_lmu: false,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn named_launch_presets_report_unconfigured_optional_apps() {
+        let temp = tempfile::tempdir().unwrap();
+        let install_root = temp.path().join("Le Mans Ultimate");
+        let player = install_root.join("UserData").join("player");
+        fs::create_dir_all(&player).unwrap();
+        fs::write(install_root.join("start_protected_game.exe"), []).unwrap();
+        let configured = temp.path().join("FFBHUB.exe");
+        fs::write(&configured, []).unwrap();
+        let mut store = Store::open_at(temp.path().join("data")).unwrap();
+        store.settings.lmu_config_path = player.join("direct input.json");
+        store.settings.companion_apps = vec![
+            CompanionApp {
+                name: "FFBHUB".into(),
+                path: configured.clone(),
+                enabled: false,
+                close_with_lmu: false,
+                launch_modes: default_companion_launch_modes(),
+            },
+            CompanionApp {
+                name: "GoFast".into(),
+                path: PathBuf::new(),
+                enabled: false,
+                close_with_lmu: false,
+                launch_modes: default_companion_launch_modes(),
+            },
+        ];
+
+        let plan = store
+            .lmu_launch_plan_for_apps(
+                LmuLaunchPreset::Desktop,
+                Some(&["FFBHUB".into(), "GoFast".into()]),
+            )
+            .unwrap();
+
+        assert_eq!(plan.companion_apps.len(), 1);
+        assert_eq!(plan.companion_apps[0].name, "FFBHUB");
+        assert_eq!(plan.companion_apps[0].path, configured);
+        assert_eq!(plan.unavailable_companion_apps, ["GoFast"]);
     }
 
     #[test]

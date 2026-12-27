@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Play, Square, X } from "lucide-react";
+import type { CompanionLaunchPreset } from "../models";
 
 export function TitleBar({
   onError,
@@ -12,6 +13,9 @@ export function TitleBar({
   onEnableRemapping,
   onDisableRemapping,
   lmuLauncherVisible,
+  lmuLaunchPresets,
+  selectedLmuLaunchPresetId,
+  onLmuLaunchPresetSelect,
   lmuLaunchPreset,
   onLmuLaunchPresetChange,
   onLaunchLmu,
@@ -26,6 +30,9 @@ export function TitleBar({
   onEnableRemapping: () => void;
   onDisableRemapping: () => void;
   lmuLauncherVisible: boolean;
+  lmuLaunchPresets: CompanionLaunchPreset[];
+  selectedLmuLaunchPresetId: string | null;
+  onLmuLaunchPresetSelect: (presetId: string) => void;
   lmuLaunchPreset: "desktop" | "open_xr" | "steam_vr";
   onLmuLaunchPresetChange: (preset: "desktop" | "open_xr" | "steam_vr") => void;
   onLaunchLmu: () => void;
@@ -49,6 +56,24 @@ export function TitleBar({
       <div className="titlebar-actions">
         {lmuLauncherVisible && (
           <div className="titlebar-lmu-launcher">
+            {lmuLaunchPresets.length > 0 && (
+              <select
+                aria-label="Le Mans Ultimate launch preset"
+                title="Choose a launch preset"
+                value={selectedLmuLaunchPresetId ?? ""}
+                disabled={busy}
+                onChange={(event) =>
+                  onLmuLaunchPresetSelect(event.target.value)
+                }
+              >
+                <option value="">Custom</option>
+                {lmuLaunchPresets.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               aria-label="Le Mans Ultimate launch mode"
               title="Choose how Le Mans Ultimate starts"

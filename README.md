@@ -46,7 +46,7 @@ _Assetto Corsa keeps its profiles and named actions separate while reusing the g
 - Remove obsolete devices and all of their bindings from a saved profile after confirmation.
 - Browse and edit LMU's `Settings.JSON`, including descriptions from matching `Option#` fields, while preserving unsupported JSON values.
 - Assign `Ctrl+Alt+1` through `Ctrl+Alt+9` to profiles, open the compact switcher with `Ctrl+Alt+Space`, or search profiles with `Ctrl+K`.
-- Start LMU directly from Pivot's title bar in Desktop, native OpenXR (`+XR`), or SteamVR (`+VR`) mode. Pivot can also start LMUFFB, Crew Chief, RaceLab, SteamVR, or custom companion applications assigned to Desktop, VR, or both; each app starts in its own installation folder so relative profile and configuration files continue to work. The explicit Steam launch-option workflow remains available.
+- Start LMU directly from Pivot's title bar in Desktop, native OpenXR (`+XR`), or SteamVR (`+VR`) mode. Editable Race, Practice, VR, and Streaming presets can launch FFBHUB, Crew Chief, RaceLab, GoFast, SimHub, OBS Studio, SteamVR, or custom companion applications; unconfigured optional apps are clearly skipped. Each app starts in its own installation folder so relative profile and configuration files continue to work. The explicit Steam launch-option workflow remains available.
 - Autosave LMU paths, launch mode, and companion-app setup.
 - Follow an in-app Help & Setup guide for wheels, DirectInput-visible controllers, button boxes, Legacy JSON, Virtual Input, and common recovery steps.
 - Scale the entire interface from Settings.

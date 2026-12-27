@@ -16,6 +16,7 @@ import type {
   AutoProfileSelectionStatus,
   AcCarContextStatus,
   CompanionApp,
+  CompanionLaunchPreset,
   Device,
   JsonObject,
   LmuCarContextStatus,
@@ -85,6 +86,9 @@ export default function App() {
   const [lmuLaunchPreset, setLmuLaunchPreset] = useState<
     "desktop" | "open_xr" | "steam_vr"
   >("desktop");
+  const [selectedLmuLaunchPresetId, setSelectedLmuLaunchPresetId] = useState<
+    string | null
+  >(null);
   const lmuLaunchPresetInitialised = useRef(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(() => {
@@ -549,6 +553,13 @@ export default function App() {
 
   useEffect(() => {
     if (loading || lmuLaunchPresetInitialised.current) return;
+    const firstPreset = snapshot.companionLaunchPresets[0];
+    if (firstPreset) {
+      setSelectedLmuLaunchPresetId(firstPreset.id);
+      setLmuLaunchPreset(firstPreset.launchMode);
+      lmuLaunchPresetInitialised.current = true;
+      return;
+    }
     const steamVrEnabled = snapshot.companionApps.some(
       (app) =>
         app.enabled &&
@@ -563,19 +574,62 @@ export default function App() {
           : "open_xr",
     );
     lmuLaunchPresetInitialised.current = true;
-  }, [loading, snapshot.companionApps, snapshot.lmuLaunchMode]);
+  }, [
+    loading,
+    snapshot.companionApps,
+    snapshot.companionLaunchPresets,
+    snapshot.lmuLaunchMode,
+  ]);
 
   const launchLmu = () =>
     withBusy(async () => {
-      await invoke("launch_lmu", { preset: lmuLaunchPreset });
+      const selectedPreset = snapshot.companionLaunchPresets.find(
+        (preset) => preset.id === selectedLmuLaunchPresetId,
+      );
+      if (
+        selectedPreset?.autoEnableRemapping &&
+        snapshot.inputMode === "virtual" &&
+        !routing.active &&
+        selected
+      ) {
+        if (!(await confirmVirtualReadiness(selected))) {
+          setNotice(
+            "LMU launch cancelled because live remapping was not ready.",
+          );
+          return;
+        }
+        setRouting(
+          await invoke<VirtualRoutingStatus>("start_virtual_routing", {
+            profileId: selected.id,
+          }),
+        );
+      }
+      const result = await invoke<{
+        launchedCompanions: string[];
+        skippedCompanions: string[];
+      }>("launch_lmu", {
+        preset: lmuLaunchPreset,
+        companionApps: selectedPreset?.companionApps ?? null,
+      });
       const label =
         lmuLaunchPreset === "open_xr"
           ? "OpenXR"
           : lmuLaunchPreset === "steam_vr"
             ? "SteamVR"
             : "Desktop";
-      setNotice(`Le Mans Ultimate launched in ${label} mode.`);
+      const skipped = result.skippedCompanions.length
+        ? ` Not configured: ${result.skippedCompanions.join(", ")}.`
+        : "";
+      setNotice(`Le Mans Ultimate launched in ${label} mode.${skipped}`);
     });
+
+  const selectLmuLaunchPreset = (presetId: string) => {
+    const preset = snapshot.companionLaunchPresets.find(
+      (candidate) => candidate.id === presetId,
+    );
+    setSelectedLmuLaunchPresetId(preset?.id ?? null);
+    if (preset) setLmuLaunchPreset(preset.launchMode);
+  };
 
   const checkStartupHealth = async () => {
     setStartupHealthLoading(true);
@@ -1089,6 +1143,19 @@ export default function App() {
         throw error;
       }
     })();
+  const saveLaunchPresets = async (presets: CompanionLaunchPreset[]) => {
+    try {
+      await invoke("save_companion_launch_presets", { presets });
+      setSnapshot((current) => ({
+        ...current,
+        companionLaunchPresets: presets,
+      }));
+      setNotice("Launch presets saved.");
+    } catch (error) {
+      setNotice(String(error));
+      throw error;
+    }
+  };
   const setProfileHotkey = (profile: Profile, slot: number | null) =>
     withBusy(async () => {
       await invoke("set_profile_hotkey", { profileId: profile.id, slot });
@@ -1246,8 +1313,14 @@ export default function App() {
         }}
         onDisableRemapping={() => void stopLiveRouting()}
         lmuLauncherVisible={snapshot.activeWorkspaceKind === "le_mans_ultimate"}
+        lmuLaunchPresets={snapshot.companionLaunchPresets}
+        selectedLmuLaunchPresetId={selectedLmuLaunchPresetId}
+        onLmuLaunchPresetSelect={selectLmuLaunchPreset}
         lmuLaunchPreset={lmuLaunchPreset}
-        onLmuLaunchPresetChange={setLmuLaunchPreset}
+        onLmuLaunchPresetChange={(preset) => {
+          setLmuLaunchPreset(preset);
+          setSelectedLmuLaunchPresetId(null);
+        }}
         onLaunchLmu={() => void launchLmu()}
       />
       <div className="app-shell">
@@ -1455,6 +1528,7 @@ export default function App() {
                   settingsPath={snapshot.lmuSettingsPath}
                   assettoCorsaPath={snapshot.assettoCorsaPath}
                   companionApps={snapshot.companionApps}
+                  launchPresets={snapshot.companionLaunchPresets}
                   launchMode={snapshot.lmuLaunchMode}
                   autoStartVirtualProfile={snapshot.autoStartVirtualProfile}
                   startOnBoot={snapshot.startOnBoot}
@@ -1470,6 +1544,7 @@ export default function App() {
                   onInputModeChange={changeInputMode}
                   onSaveAssettoCorsaPath={saveAssettoCorsaPath}
                   onSaveSettings={saveAppSettings}
+                  onSaveLaunchPresets={saveLaunchPresets}
                   onSetHotkey={setProfileHotkey}
                   onCheckForUpdates={() => void updater.checkForUpdates()}
                   onRequestUpdateInstall={() => setUpdateInstallRequested(true)}

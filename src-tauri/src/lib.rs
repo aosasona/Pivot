@@ -5,14 +5,15 @@ use lmukit_core::car_context::{
 };
 use lmukit_core::storage::{
     ApplicationVolumeOperation, AudioDeviceRole, AudioDeviceTarget, CompanionApp,
-    CompanionAppIssue, InputMode, LaunchMode, LmuLaunchPreset, MicrophoneOperation, Profile, Store,
-    SystemAction, SystemActionBinding, VirtualAnalogAxisMapping, VirtualAxisCalibration,
-    VirtualAxisId, VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonHold,
-    VirtualButtonMapping, VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping,
-    VirtualEncoderControl, VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode,
-    VirtualLayoutEntry, VirtualProfileMapping, Wheel, WheelControlLabel, Workspace,
-    WorkspaceClutchSettings, WorkspaceKind, resolve_virtual_button_mappings,
-    validate_assetto_corsa_root, validate_companion_apps_for_mode,
+    CompanionAppIssue, CompanionLaunchPreset, InputMode, LaunchMode, LmuLaunchPreset,
+    MicrophoneOperation, Profile, Store, SystemAction, SystemActionBinding,
+    VirtualAnalogAxisMapping, VirtualAxisCalibration, VirtualAxisId, VirtualAxisInput,
+    VirtualButtonConflictResolution, VirtualButtonHold, VirtualButtonMapping,
+    VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl,
+    VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode, VirtualLayoutEntry,
+    VirtualProfileMapping, Wheel, WheelControlLabel, Workspace, WorkspaceClutchSettings,
+    WorkspaceKind, resolve_virtual_button_mappings, validate_assetto_corsa_root,
+    validate_companion_apps_for_mode,
 };
 use lmukit_virtual::{
     AxisCalibration, ClutchInput, ClutchMode, ClutchProcessor, EncoderGroup, EncoderMode,
@@ -721,6 +722,7 @@ struct AppSnapshot {
     start_minimized: bool,
     crash_restart_attempts: u8,
     companion_apps: Vec<CompanionApp>,
+    companion_launch_presets: Vec<CompanionLaunchPreset>,
     lmu_launch_mode: LaunchMode,
 }
 
@@ -921,6 +923,7 @@ fn snapshot(state: State<'_, AppState>) -> Result<AppSnapshot, String> {
         start_minimized: store.settings.start_minimized,
         crash_restart_attempts: store.settings.crash_restart_attempts,
         companion_apps: store.settings.companion_apps.clone(),
+        companion_launch_presets: store.settings.companion_launch_presets.clone(),
         lmu_launch_mode: store.settings.lmu_launch_mode,
     })
 }
@@ -1311,6 +1314,23 @@ fn save_app_settings(
         ));
     }
     let mut store = state.0.lock().map_err(|error| error.to_string())?;
+    let renamed_apps = store
+        .settings
+        .companion_apps
+        .iter()
+        .zip(&companion_apps)
+        .filter(|(previous, replacement)| !previous.name.eq_ignore_ascii_case(&replacement.name))
+        .map(|(previous, replacement)| (previous.name.clone(), replacement.name.clone()))
+        .collect::<Vec<_>>();
+    for (previous_name, replacement_name) in renamed_apps {
+        for preset in &mut store.settings.companion_launch_presets {
+            for app_name in &mut preset.companion_apps {
+                if app_name.eq_ignore_ascii_case(&previous_name) {
+                    app_name.clone_from(&replacement_name);
+                }
+            }
+        }
+    }
     store.settings.lmu_config_path = lmu_config_path.trim().into();
     store.settings.lmu_settings_path = lmu_settings_path.trim().into();
     store.settings.companion_apps = companion_apps;
@@ -1327,6 +1347,16 @@ fn save_app_settings(
         );
     }
     Ok(())
+}
+
+#[tauri::command]
+fn save_companion_launch_presets(
+    presets: Vec<CompanionLaunchPreset>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let mut store = state.0.lock().map_err(|error| error.to_string())?;
+    store.settings.companion_launch_presets = presets;
+    store.save_settings().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1359,8 +1389,19 @@ fn companion_launch_option(state: State<'_, AppState>) -> Result<String, String>
         .map_err(|error| error.to_string())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LmuLaunchResult {
+    launched_companions: Vec<String>,
+    skipped_companions: Vec<String>,
+}
+
 #[tauri::command]
-fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(), String> {
+fn launch_lmu(
+    preset: LmuLaunchPreset,
+    companion_apps: Option<Vec<String>>,
+    state: State<'_, AppState>,
+) -> Result<LmuLaunchResult, String> {
     if let Some(process) = lmu_process::running_process()? {
         return Err(format!("Le Mans Ultimate is already running ({process})."));
     }
@@ -1368,7 +1409,7 @@ fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(),
         .0
         .lock()
         .map_err(|error| error.to_string())?
-        .lmu_launch_plan(preset)
+        .lmu_launch_plan_for_apps(preset, companion_apps.as_deref())
         .map_err(|error| error.to_string())?;
 
     #[cfg(target_os = "windows")]
@@ -1417,11 +1458,18 @@ fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(),
             format!("Started LMU with preset {preset:?}"),
         );
         monitor_lmu_exit(close_after_lmu);
-        Ok(())
+        Ok(LmuLaunchResult {
+            launched_companions: plan
+                .companion_apps
+                .into_iter()
+                .map(|app| app.name)
+                .collect(),
+            skipped_companions: plan.unavailable_companion_apps,
+        })
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = plan;
+        let _ = (plan, companion_apps);
         Err("Launching Le Mans Ultimate is available only on Windows.".to_owned())
     }
 }
@@ -7409,6 +7457,7 @@ pub fn run() {
             prepare_for_update,
             report_frontend_error,
             save_app_settings,
+            save_companion_launch_presets,
             set_profile_hotkey,
             companion_launch_option,
             launch_lmu,

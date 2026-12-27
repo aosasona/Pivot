@@ -77,6 +77,7 @@ export type Snapshot = {
   startMinimized: boolean;
   crashRestartAttempts: number;
   companionApps: CompanionApp[];
+  companionLaunchPresets: CompanionLaunchPreset[];
   lmuLaunchMode: "desktop" | "vr";
 };
 
@@ -86,6 +87,13 @@ export type CompanionApp = {
   enabled: boolean;
   closeWithLmu?: boolean;
   launchModes: Array<"desktop" | "vr">;
+};
+export type CompanionLaunchPreset = {
+  id: string;
+  name: string;
+  launchMode: "desktop" | "open_xr" | "steam_vr";
+  companionApps: string[];
+  autoEnableRemapping: boolean;
 };
 export type VirtualBindingDevice = {
   key: string;
@@ -453,6 +461,7 @@ export const emptySnapshot: Snapshot = {
   startMinimized: false,
   crashRestartAttempts: 3,
   companionApps: [],
+  companionLaunchPresets: [],
   lmuLaunchMode: "desktop",
 };
 
