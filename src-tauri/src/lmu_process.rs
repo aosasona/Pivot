@@ -13,6 +13,17 @@ fn is_lmu_process_name(name: &str) -> bool {
 
 #[cfg(target_os = "windows")]
 pub fn running_process() -> Result<Option<String>, String> {
+    running_process_matching(is_lmu_process_name)
+}
+
+#[cfg(target_os = "windows")]
+pub fn named_process_running(executable_name: &str) -> Result<bool, String> {
+    running_process_matching(|name| name.trim().eq_ignore_ascii_case(executable_name))
+        .map(|process| process.is_some())
+}
+
+#[cfg(target_os = "windows")]
+fn running_process_matching(matches: impl Fn(&str) -> bool) -> Result<Option<String>, String> {
     use std::mem::size_of;
     use windows::Win32::{
         Foundation::{CloseHandle, ERROR_NO_MORE_FILES, HANDLE, WIN32_ERROR},
@@ -47,7 +58,7 @@ pub fn running_process() -> Result<Option<String>, String> {
             .position(|character| *character == 0)
             .unwrap_or(entry.szExeFile.len());
         let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
-        if is_lmu_process_name(&name) {
+        if matches(&name) {
             return Ok(Some(name));
         }
         match unsafe { Process32NextW(snapshot.0, &mut entry) } {
@@ -71,6 +82,11 @@ pub fn running_process() -> Result<Option<String>, String> {
 #[cfg(not(target_os = "windows"))]
 pub fn running_process() -> Result<Option<String>, String> {
     Ok(None)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn named_process_running(_executable_name: &str) -> Result<bool, String> {
+    Ok(false)
 }
 
 #[cfg(test)]

@@ -30,7 +30,7 @@ _Assetto Corsa keeps its profiles and named actions separate while reusing the g
 - Find, test, and diagnose physical controls by their LMU action names instead of memorising virtual button numbers.
 - Keep steering, throttle, brake, and force feedback directly connected to LMU while optionally routing a profile-specific clutch through one stable vJoy axis.
 - Protect live and saved configuration with validation, explicit confirmation, and recovery backups.
-- Launch LMU in Desktop or OpenXR mode together with the companion applications you choose.
+- Launch LMU from Pivot in Desktop, OpenXR, or SteamVR mode together with the companion applications you choose.
 
 ## Current features
 
@@ -46,7 +46,7 @@ _Assetto Corsa keeps its profiles and named actions separate while reusing the g
 - Remove obsolete devices and all of their bindings from a saved profile after confirmation.
 - Browse and edit LMU's `Settings.JSON`, including descriptions from matching `Option#` fields, while preserving unsupported JSON values.
 - Assign `Ctrl+Alt+1` through `Ctrl+Alt+9` to profiles, open the compact switcher with `Ctrl+Alt+Space`, or search profiles with `Ctrl+K`.
-- Configure Desktop or native OpenXR (`+XR`) launching and start Pivot, SteamVR, LMUFFB, Crew Chief, RaceLab, or custom companion applications through one explicit Steam launch option. Each helper can be assigned to Desktop, VR, or both; Pivot validates the helpers selected for the current mode, and each app starts in its own installation folder so relative profile and configuration files continue to work.
+- Start LMU directly from Pivot's title bar in Desktop, native OpenXR (`+XR`), or SteamVR (`+VR`) mode. Pivot can also start LMUFFB, Crew Chief, RaceLab, SteamVR, or custom companion applications assigned to Desktop, VR, or both; each app starts in its own installation folder so relative profile and configuration files continue to work. The explicit Steam launch-option workflow remains available.
 - Autosave LMU paths, launch mode, and companion-app setup.
 - Follow an in-app Help & Setup guide for wheels, DirectInput-visible controllers, button boxes, Legacy JSON, Virtual Input, and common recovery steps.
 - Scale the entire interface from Settings.
@@ -212,13 +212,15 @@ Saving preserves unknown JSON data and creates a recovery backup first. Pivot wa
 
 ### LMU and companion apps
 
-Open **Settings → LMU and companion apps** and choose **Desktop**, **OpenXR**, or **SteamVR**. OpenXR launches LMU with `+XR` through the current Windows OpenXR runtime. SteamVR presents a setup panel for its `vrstartup.exe`, starts it first, and then launches LMU with the same native `+XR` argument. Use each helper's **Desktop** and **VR** buttons to choose which mode starts it. Paths, launch mode, and companion-app changes save automatically.
+Use the compact launcher in Pivot's title bar to choose **Desktop**, **OpenXR**, or **SteamVR**, then select **Launch LMU**. Pivot starts LMU through its installed `start_protected_game.exe`: Desktop uses no VR argument, OpenXR uses `+XR`, and SteamVR uses `+VR`. Enabled companion apps assigned to that mode start first, without opening another copy when their executable is already running. The launcher is available while the Le Mans Ultimate workspace is active.
+
+Open **Settings → LMU and companion apps** to configure those helpers. SteamVR can optionally start its configured `vrstartup.exe` before LMU. Use each helper's **Desktop** and **VR** buttons to choose which mode starts it. Paths, launch mode, and companion-app changes save automatically.
 
 **Copy Steam launch option** creates Pivot's launcher and copies the command. Paste it into:
 
 **Steam → Le Mans Ultimate → Properties → Launch Options**
 
-The generated command now points to `%LOCALAPPDATA%\Pivot\launch-lmu-with-companions.cmd`. If Steam still contains the older `LMUKit\LMUKit\data` command, copy the new command once; Pivot keeps the old launcher working until you do. After that one-time migration, every valid autosaved change to Desktop/VR mode or a helper's mode assignment refreshes the Pivot launcher automatically, and restarting Pivot updates its executable path after an install or upgrade. Desktop mode removes `+XR`, while VR mode adds LMU's native `+XR` argument. Disabled helpers and helpers not assigned to the selected launch mode are omitted. Existing profiles and settings intentionally remain in the legacy LMUKit application-data directory so upgrades retain user data. The launcher avoids opening duplicate Pivot or companion-app processes. Pivot never edits Steam configuration silently.
+The generated command now points to `%LOCALAPPDATA%\Pivot\launch-lmu-with-companions.cmd`. If Steam still contains the older `LMUKit\LMUKit\data` command, copy the new command once; Pivot keeps the old launcher working until you do. After that one-time migration, every valid autosaved change to Desktop/VR mode or a helper's mode assignment refreshes the Pivot launcher automatically, and restarting Pivot updates its executable path after an install or upgrade. Desktop uses no VR argument; OpenXR uses `+XR`; and the SteamVR preset uses `+VR`. Disabled helpers and helpers not assigned to the selected launch mode are omitted. Existing profiles and settings intentionally remain in the legacy LMUKit application-data directory so upgrades retain user data. The launcher avoids opening duplicate Pivot or companion-app processes. Pivot never edits Steam configuration silently.
 
 ### Diagnostics and logs
 

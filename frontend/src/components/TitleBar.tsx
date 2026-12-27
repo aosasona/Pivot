@@ -11,6 +11,10 @@ export function TitleBar({
   busy,
   onEnableRemapping,
   onDisableRemapping,
+  lmuLauncherVisible,
+  lmuLaunchPreset,
+  onLmuLaunchPresetChange,
+  onLaunchLmu,
 }: {
   onError: (message: string) => void;
   onExit: () => void;
@@ -21,6 +25,10 @@ export function TitleBar({
   busy: boolean;
   onEnableRemapping: () => void;
   onDisableRemapping: () => void;
+  lmuLauncherVisible: boolean;
+  lmuLaunchPreset: "desktop" | "open_xr" | "steam_vr";
+  onLmuLaunchPresetChange: (preset: "desktop" | "open_xr" | "steam_vr") => void;
+  onLaunchLmu: () => void;
 }) {
   const run = (action: () => Promise<void>) =>
     void action().catch((error) =>
@@ -33,12 +41,40 @@ export function TitleBar({
       onMouseDown={(event) => {
         if (
           event.button === 0 &&
-          !(event.target as HTMLElement).closest("button")
+          !(event.target as HTMLElement).closest("button, select")
         )
           run(() => getCurrentWindow().startDragging());
       }}
     >
       <div className="titlebar-actions">
+        {lmuLauncherVisible && (
+          <div className="titlebar-lmu-launcher">
+            <select
+              aria-label="Le Mans Ultimate launch mode"
+              title="Choose how Le Mans Ultimate starts"
+              value={lmuLaunchPreset}
+              disabled={busy}
+              onChange={(event) =>
+                onLmuLaunchPresetChange(
+                  event.target.value as "desktop" | "open_xr" | "steam_vr",
+                )
+              }
+            >
+              <option value="desktop">Desktop</option>
+              <option value="open_xr">OpenXR</option>
+              <option value="steam_vr">SteamVR</option>
+            </select>
+            <button
+              type="button"
+              disabled={busy}
+              title={`Launch Le Mans Ultimate in ${lmuLaunchPreset === "open_xr" ? "OpenXR" : lmuLaunchPreset === "steam_vr" ? "SteamVR" : "Desktop"} mode`}
+              onClick={onLaunchLmu}
+            >
+              <Play />
+              <span>Launch LMU</span>
+            </button>
+          </div>
+        )}
         {remappingVisible && (
           <button
             type="button"
@@ -53,9 +89,7 @@ export function TitleBar({
                   ? `Start live remapping for ${remappingProfile}`
                   : "Select a profile before enabling live remapping"
             }
-            onClick={
-              remappingActive ? onDisableRemapping : onEnableRemapping
-            }
+            onClick={remappingActive ? onDisableRemapping : onEnableRemapping}
           >
             {remappingActive ? <Square /> : <Play />}
             <span>

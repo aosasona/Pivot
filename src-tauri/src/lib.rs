@@ -5,14 +5,14 @@ use lmukit_core::car_context::{
 };
 use lmukit_core::storage::{
     ApplicationVolumeOperation, AudioDeviceRole, AudioDeviceTarget, CompanionApp,
-    CompanionAppIssue, InputMode, LaunchMode, MicrophoneOperation, Profile, Store, SystemAction,
-    SystemActionBinding, VirtualAnalogAxisMapping, VirtualAxisCalibration, VirtualAxisId,
-    VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonHold, VirtualButtonMapping,
-    VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping, VirtualEncoderControl,
-    VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode, VirtualLayoutEntry,
-    VirtualProfileMapping, Wheel, WheelControlLabel, Workspace, WorkspaceClutchSettings,
-    WorkspaceKind, resolve_virtual_button_mappings, validate_assetto_corsa_root,
-    validate_companion_apps_for_mode,
+    CompanionAppIssue, InputMode, LaunchMode, LmuLaunchPreset, MicrophoneOperation, Profile, Store,
+    SystemAction, SystemActionBinding, VirtualAnalogAxisMapping, VirtualAxisCalibration,
+    VirtualAxisId, VirtualAxisInput, VirtualButtonConflictResolution, VirtualButtonHold,
+    VirtualButtonMapping, VirtualButtonModifier, VirtualClutchInput, VirtualClutchMapping,
+    VirtualEncoderControl, VirtualEncoderGroup, VirtualEncoderMode as StoredEncoderMode,
+    VirtualLayoutEntry, VirtualProfileMapping, Wheel, WheelControlLabel, Workspace,
+    WorkspaceClutchSettings, WorkspaceKind, resolve_virtual_button_mappings,
+    validate_assetto_corsa_root, validate_companion_apps_for_mode,
 };
 use lmukit_virtual::{
     AxisCalibration, ClutchInput, ClutchMode, ClutchProcessor, EncoderGroup, EncoderMode,
@@ -1357,6 +1357,66 @@ fn companion_launch_option(state: State<'_, AppState>) -> Result<String, String>
     store
         .companion_launch_option(&executable)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn launch_lmu(preset: LmuLaunchPreset, state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(process) = lmu_process::running_process()? {
+        return Err(format!("Le Mans Ultimate is already running ({process})."));
+    }
+    let plan = state
+        .0
+        .lock()
+        .map_err(|error| error.to_string())?
+        .lmu_launch_plan(preset)
+        .map_err(|error| error.to_string())?;
+
+    #[cfg(target_os = "windows")]
+    {
+        for companion in &plan.companion_apps {
+            let executable_name = companion
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| format!("{} has no executable name.", companion.display()))?;
+            if lmu_process::named_process_running(executable_name)? {
+                continue;
+            }
+            let working_directory = companion
+                .parent()
+                .ok_or_else(|| format!("{} has no parent directory.", companion.display()))?;
+            std::process::Command::new(companion)
+                .current_dir(working_directory)
+                .spawn()
+                .map_err(|error| {
+                    format!(
+                        "Could not start companion app {}: {error}",
+                        companion.display()
+                    )
+                })?;
+        }
+        let working_directory = plan
+            .launcher
+            .parent()
+            .ok_or_else(|| "LMU's protected launcher has no parent directory.".to_owned())?;
+        let mut command = std::process::Command::new(&plan.launcher);
+        command.current_dir(working_directory);
+        if let Some(argument) = plan.argument {
+            command.arg(argument);
+        }
+        command
+            .spawn()
+            .map_err(|error| format!("Could not start Le Mans Ultimate: {error}"))?;
+        diagnostics::info(
+            "launcher.lmu.started",
+            format!("Started LMU with preset {preset:?}"),
+        );
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = plan;
+        Err("Launching Le Mans Ultimate is available only on Windows.".to_owned())
+    }
 }
 
 #[tauri::command]
@@ -7278,6 +7338,7 @@ pub fn run() {
             save_app_settings,
             set_profile_hotkey,
             companion_launch_option,
+            launch_lmu,
             validate_companion_launch_setup,
             pick_file,
             load_game_settings,

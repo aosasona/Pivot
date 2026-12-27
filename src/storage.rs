@@ -591,6 +591,39 @@ pub enum LaunchMode {
     Vr,
 }
 
+/// The three launch entries exposed by LMU's Steam configuration.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LmuLaunchPreset {
+    Desktop,
+    OpenXr,
+    SteamVr,
+}
+
+impl LmuLaunchPreset {
+    fn companion_mode(self) -> LaunchMode {
+        match self {
+            Self::Desktop => LaunchMode::Desktop,
+            Self::OpenXr | Self::SteamVr => LaunchMode::Vr,
+        }
+    }
+
+    pub fn argument(self) -> Option<&'static str> {
+        match self {
+            Self::Desktop => None,
+            Self::OpenXr => Some("+XR"),
+            Self::SteamVr => Some("+VR"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LmuLaunchPlan {
+    pub launcher: PathBuf,
+    pub argument: Option<&'static str>,
+    pub companion_apps: Vec<PathBuf>,
+}
+
 fn default_companion_launch_modes() -> Vec<LaunchMode> {
     vec![LaunchMode::Desktop, LaunchMode::Vr]
 }
@@ -1633,6 +1666,71 @@ impl Store {
         Ok(format!("cmd /c \"\"{}\" %command%\"", launcher.display()))
     }
 
+    /// Builds a validated direct launch plan using LMU's protected launcher.
+    /// SteamVR is omitted from the OpenXR preset even if it is enabled for VR.
+    pub fn lmu_launch_plan(&self, preset: LmuLaunchPreset) -> Result<LmuLaunchPlan> {
+        let mode = preset.companion_mode();
+        let selected = self
+            .settings
+            .companion_apps
+            .iter()
+            .enumerate()
+            .filter(|(_, app)| {
+                app.launches_in(mode)
+                    && !(preset == LmuLaunchPreset::OpenXr
+                        && app.name.trim().eq_ignore_ascii_case("SteamVR"))
+            })
+            .collect::<Vec<_>>();
+        let selected_indices = selected
+            .iter()
+            .map(|(index, _)| *index)
+            .collect::<BTreeSet<_>>();
+        let issues = validate_companion_apps_where(&self.settings.companion_apps, |index, _| {
+            selected_indices.contains(&index)
+        });
+        if !issues.is_empty() {
+            bail!(
+                "Companion app setup is invalid: {}",
+                issues
+                    .iter()
+                    .map(|issue| format!("app {}: {}", issue.index + 1, issue.message))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            );
+        }
+
+        let user_data = self
+            .settings
+            .lmu_config_path
+            .ancestors()
+            .find(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.eq_ignore_ascii_case("UserData"))
+            })
+            .context(
+                "The LMU bindings path is not inside an LMU UserData folder. Choose the game's direct input.json in Settings.",
+            )?;
+        let install_root = user_data
+            .parent()
+            .context("The LMU UserData folder has no installation parent.")?;
+        let launcher = install_root.join("start_protected_game.exe");
+        ensure!(
+            launcher.is_file(),
+            "LMU's protected launcher was not found at {}. Check the LMU bindings path in Settings.",
+            launcher.display()
+        );
+
+        Ok(LmuLaunchPlan {
+            launcher,
+            argument: preset.argument(),
+            companion_apps: selected
+                .into_iter()
+                .map(|(_, app)| app.path.clone())
+                .collect(),
+        })
+    }
+
     pub fn refresh_companion_launcher_if_exists(&self, pivot_exe: &Path) -> Result<bool> {
         let launchers = [
             self.companion_launcher_path(),
@@ -1715,8 +1813,12 @@ impl Store {
                  if errorlevel 1 start \"\" /D \"{working_dir}\" \"{path}\"\r\n"
             ));
         }
+        let steam_vr_enabled = self.settings.companion_apps.iter().any(|app| {
+            app.launches_in(LaunchMode::Vr) && app.name.trim().eq_ignore_ascii_case("SteamVR")
+        });
         script.push_str(match self.settings.lmu_launch_mode {
             LaunchMode::Desktop => "%*\r\n",
+            LaunchMode::Vr if steam_vr_enabled => "%* +VR\r\n",
             LaunchMode::Vr => "%* +XR\r\n",
         });
         let launcher_parent = launcher
@@ -3289,24 +3391,28 @@ impl Store {
 }
 
 pub fn validate_companion_apps(apps: &[CompanionApp]) -> Vec<CompanionAppIssue> {
-    validate_companion_apps_where(apps, |app| app.enabled)
+    validate_companion_apps_where(apps, |_, app| app.enabled)
 }
 
 pub fn validate_companion_apps_for_mode(
     apps: &[CompanionApp],
     mode: LaunchMode,
 ) -> Vec<CompanionAppIssue> {
-    validate_companion_apps_where(apps, |app| app.launches_in(mode))
+    validate_companion_apps_where(apps, |_, app| app.launches_in(mode))
 }
 
 fn validate_companion_apps_where(
     apps: &[CompanionApp],
-    include: impl Fn(&CompanionApp) -> bool,
+    include: impl Fn(usize, &CompanionApp) -> bool,
 ) -> Vec<CompanionAppIssue> {
     let mut issues = Vec::new();
     let mut paths = BTreeMap::<String, usize>::new();
 
-    for (index, app) in apps.iter().enumerate().filter(|(_, app)| include(app)) {
+    for (index, app) in apps
+        .iter()
+        .enumerate()
+        .filter(|(index, app)| include(*index, app))
+    {
         if app.name.trim().is_empty() {
             issues.push(CompanionAppIssue {
                 index,
@@ -6246,7 +6352,50 @@ mod tests {
         let vr_script = fs::read_to_string(launcher).unwrap();
         assert!(!vr_script.contains("DesktopHelper.exe"));
         assert!(vr_script.contains("vrstartup.exe"));
-        assert!(vr_script.ends_with("%* +XR\r\n"));
+        assert!(vr_script.ends_with("%* +VR\r\n"));
+    }
+
+    #[test]
+    fn builds_distinct_direct_lmu_launch_plans() {
+        let temp = tempfile::tempdir().unwrap();
+        let install_root = temp.path().join("Le Mans Ultimate");
+        let player = install_root.join("UserData").join("player");
+        let launcher = install_root.join("start_protected_game.exe");
+        let helper = temp.path().join("RaceLab.exe");
+        let steam_vr = temp.path().join("vrstartup.exe");
+        fs::create_dir_all(&player).unwrap();
+        fs::write(&launcher, []).unwrap();
+        fs::write(&helper, []).unwrap();
+        fs::write(&steam_vr, []).unwrap();
+        let mut store = Store::open_at(temp.path().join("data")).unwrap();
+        store.settings.lmu_config_path = player.join("direct input.json");
+        store.settings.companion_apps = vec![
+            CompanionApp {
+                name: "RaceLab".into(),
+                path: helper.clone(),
+                enabled: true,
+                launch_modes: default_companion_launch_modes(),
+            },
+            CompanionApp {
+                name: "SteamVR".into(),
+                path: steam_vr.clone(),
+                enabled: true,
+                launch_modes: vec![LaunchMode::Vr],
+            },
+        ];
+
+        let desktop = store.lmu_launch_plan(LmuLaunchPreset::Desktop).unwrap();
+        assert_eq!(desktop.launcher, launcher);
+        assert_eq!(desktop.argument, None);
+        assert_eq!(desktop.companion_apps, vec![helper.clone()]);
+
+        let open_xr = store.lmu_launch_plan(LmuLaunchPreset::OpenXr).unwrap();
+        assert_eq!(open_xr.argument, Some("+XR"));
+        assert_eq!(open_xr.companion_apps, vec![helper.clone()]);
+
+        let steam_vr_plan = store.lmu_launch_plan(LmuLaunchPreset::SteamVr).unwrap();
+        assert_eq!(steam_vr_plan.argument, Some("+VR"));
+        assert_eq!(steam_vr_plan.companion_apps, vec![helper, steam_vr]);
     }
 
     #[test]

@@ -82,6 +82,10 @@ export default function App() {
   const [profileDetailTab, setProfileDetailTab] =
     useState<ProfileDetailTab>("buttons");
   const [busy, setBusy] = useState(false);
+  const [lmuLaunchPreset, setLmuLaunchPreset] = useState<
+    "desktop" | "open_xr" | "steam_vr"
+  >("desktop");
+  const lmuLaunchPresetInitialised = useRef(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(() => {
     const restored = window.sessionStorage.getItem("pivot-import-notice");
@@ -542,6 +546,36 @@ export default function App() {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (loading || lmuLaunchPresetInitialised.current) return;
+    const steamVrEnabled = snapshot.companionApps.some(
+      (app) =>
+        app.enabled &&
+        app.name.trim().toLowerCase() === "steamvr" &&
+        app.launchModes.includes("vr"),
+    );
+    setLmuLaunchPreset(
+      snapshot.lmuLaunchMode === "desktop"
+        ? "desktop"
+        : steamVrEnabled
+          ? "steam_vr"
+          : "open_xr",
+    );
+    lmuLaunchPresetInitialised.current = true;
+  }, [loading, snapshot.companionApps, snapshot.lmuLaunchMode]);
+
+  const launchLmu = () =>
+    withBusy(async () => {
+      await invoke("launch_lmu", { preset: lmuLaunchPreset });
+      const label =
+        lmuLaunchPreset === "open_xr"
+          ? "OpenXR"
+          : lmuLaunchPreset === "steam_vr"
+            ? "SteamVR"
+            : "Desktop";
+      setNotice(`Le Mans Ultimate launched in ${label} mode.`);
+    });
 
   const checkStartupHealth = async () => {
     setStartupHealthLoading(true);
@@ -1211,6 +1245,10 @@ export default function App() {
           if (selected) void activate(selected);
         }}
         onDisableRemapping={() => void stopLiveRouting()}
+        lmuLauncherVisible={snapshot.activeWorkspaceKind === "le_mans_ultimate"}
+        lmuLaunchPreset={lmuLaunchPreset}
+        onLmuLaunchPresetChange={setLmuLaunchPreset}
+        onLaunchLmu={() => void launchLmu()}
       />
       <div className="app-shell">
         <Sidebar

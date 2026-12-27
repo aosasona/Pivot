@@ -942,7 +942,7 @@ export function SettingsPage(props: Props) {
             {mode === "desktop"
               ? "Starts LMU on the desktop without +XR."
               : vrRuntime === "steamvr"
-                ? "Starts SteamVR first, then launches LMU through its OpenXR +XR mode."
+                ? "Starts SteamVR first, then launches LMU through its SteamVR +VR mode."
                 : "Launches LMU with +XR using your current Windows OpenXR runtime."}
           </p>
           {mode === "vr" && vrRuntime === "steamvr" && (
@@ -956,7 +956,7 @@ export function SettingsPage(props: Props) {
                 <small>
                   {steamVrConfigured
                     ? steamVrApp?.path
-                    : "Select vrstartup.exe. Pivot will start it before LMU and still pass LMU its native +XR argument."}
+                    : "Select vrstartup.exe. Pivot will start it before LMU and pass LMU its native +VR argument."}
                 </small>
               </div>
               <button
